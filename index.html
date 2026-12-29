@@ -39,6 +39,7 @@
   .prow .l2 label.f{flex:1;min-width:0;margin:0}
   .prow .l2 label.f span{display:block;font-size:10px;color:var(--mut)}
   .prow .l2 label.chk{display:flex;align-items:center;gap:3px;font-size:12px;margin:0 0 6px;white-space:nowrap}
+  .prow .num{font-weight:700;font-size:13px;color:#1a56db;margin:0 0 6px}
   .prow .sw{width:12px;height:12px;border-radius:3px;flex:none}
   .prow .ph{width:40px;height:40px;padding:0;overflow:hidden;flex:none;font-size:18px;line-height:1}
   .prow .ph img{width:100%;height:100%;object-fit:cover;display:block}
@@ -92,12 +93,11 @@
 <div id="left">
   <div class="card">
     <h2>Lamiere disponibili</h2>
-    <table id="stock">
-      <thead><tr><th>Larghezza (mm)</th><th>Altezza (mm)</th><th title="0 = quante ne servono">N° disponibili</th><th></th></tr></thead>
-      <tbody></tbody>
-    </table>
+    <datalist id="dlMat"><option value="Acciaio"><option value="Acciaio inox"><option value="Alluminio"><option value="Rame"><option value="Ottone"><option value="Bronzo"><option value="Zinco"><option value="Titanio"><option value="Ferro"><option value="Corten"><option value="Acciaio zincato"></datalist>
+    <datalist id="dlFin"><option value="Lucida"><option value="Satinata"><option value="Spazzolata"><option value="Antigraffio"><option value="Grezza"><option value="Goffrata"><option value="Verniciata"></datalist>
+    <div id="stock"></div>
     <div class="row" style="margin:6px 0 12px"><button id="addStock">+ Aggiungi formato</button></div>
-    <div class="hint" style="margin:-4px 0 12px">N° disponibili: 0 = illimitate. Il programma sceglie da solo quali formati usare, privilegiando il minor consumo di materiale.</div>
+    <div class="hint" style="margin:-4px 0 12px">N° disponibili: 0 = illimitate. Materiale, spessore e finitura della lamiera sono facoltativi: lasciati vuoti vale “qualsiasi”. Pezzi con materiale, spessore o finitura diversi non finiscono mai sulla stessa lamiera. Il programma sceglie da solo quali formati usare, privilegiando il minor consumo di materiale.</div>
     <div class="grid">
       <div><label>Spazio tra pezzi / taglio (mm)</label><input id="kerf" type="number" value="5" min="0" step="0.5"></div>
       <div><label>Margine bordo lamiera (mm)</label><input id="margin" type="number" value="10" min="0" step="0.5"></div>
@@ -121,7 +121,7 @@
     <div class="hint">La foto è facoltativa (📷 scatta con la fotocamera del telefono, 📁 sceglie dalla galleria): compare accanto alla lamiera e nel PDF, insieme al nome/codice del pezzo. Togli la spunta “Ruota” per i pezzi con venatura / finitura direzionale: restano nell'orientamento inserito (larghezza lungo X della lamiera).</div>
     <details>
       <summary>Incolla / importa elenco (CSV)</summary>
-      <textarea id="csv" placeholder="nome;larghezza;altezza;quantità;ruota(1/0)&#10;Pannello A;800;400;4;1"></textarea>
+      <textarea id="csv" placeholder="nome;larghezza;lunghezza;quantità;ruota(1/0);materiale;spessore;finitura&#10;Pannello A;800;400;4;1;Acciaio inox;2;Satinata"></textarea>
       <div class="row"><button id="importCsv">Importa (sostituisce elenco)</button><button id="exportCsv">Copia elenco attuale</button></div>
     </details>
   </div>
@@ -153,19 +153,27 @@ let stock = [{w:3000,h:1500,q:0}];
 let last = null;
 
 function renderStock(){
-  const tb=$("#stock tbody"); tb.innerHTML="";
+  const box=$("#stock"); box.innerHTML="";
   stock.forEach((s,i)=>{
-    const tr=document.createElement("tr");
-    tr.innerHTML=`<td><input type="number" min="1" value="${s.w}" data-k="w"></td>
-      <td><input type="number" min="1" value="${s.h}" data-k="h"></td>
-      <td><input type="number" min="0" value="${s.q}" data-k="q"></td>
-      <td><button class="x" title="Elimina">✕</button></td>`;
-    tr.querySelectorAll("input").forEach(inp=>inp.addEventListener("input",()=>{ s[inp.dataset.k]=parseFloat(inp.value)||0; save(); }));
-    tr.querySelector("button").onclick=()=>{ stock.splice(i,1); renderStock(); save(); };
-    tb.appendChild(tr);
+    const div=document.createElement("div"); div.className="prow";
+    div.innerHTML=`<div class="num">${i+1}.</div><div class="l2">
+        <label class="f"><span>Largh. mm</span><input type="number" min="1" data-k="w"></label>
+        <label class="f"><span>Lungh. mm</span><input type="number" min="1" data-k="h"></label>
+        <label class="f"><span title="0 = quante ne servono">N° disp.</span><input type="number" min="0" data-k="q"></label>
+        <button class="x" title="Elimina il formato">✕</button></div>
+      <div class="l2" style="margin-top:6px">
+        <label class="f" style="flex:1.4"><span>Materiale</span><input type="text" list="dlMat" placeholder="qualsiasi" data-k="mat"></label>
+        <label class="f" style="flex:.8"><span>Spess. mm</span><input type="number" min="0" step="0.1" placeholder="qualsiasi" data-k="th"></label>
+        <label class="f" style="flex:1.2"><span>Finitura</span><input type="text" list="dlFin" placeholder="qualsiasi" data-k="fin"></label></div>`;
+    div.querySelectorAll("input").forEach(inp=>{
+      const k=inp.dataset.k; inp.value=s[k]?s[k]:(k==="q"||k==="w"||k==="h"?(s[k]||0):"");
+      inp.addEventListener("input",()=>{ s[k]=(k==="mat"||k==="fin")?inp.value:parseFloat(inp.value)||0; save(); });
+    });
+    div.querySelector(".x").onclick=()=>{ stock.splice(i,1); renderStock(); save(); };
+    box.appendChild(div);
   });
 }
-$("#addStock").onclick=()=>{ stock.push({w:2000,h:1000,q:0}); renderStock(); save(); };
+$("#addStock").onclick=()=>{ stock.push({w:2000,h:1000,q:0,mat:"",th:0,fin:""}); renderStock(); save(); };
 
 function color(i){ return `hsl(${(i*57+200)%360} 60% 78%)`; }
 /* le foto stanno in una chiave a parte (sono più pesanti): { idPezzo: {d:dataURL, w, h} } */
@@ -187,7 +195,7 @@ function load(){
     }
     photos = JSON.parse(localStorage.getItem(PSTORE)||"{}")||{};
   }catch(e){}
-  parts.forEach(p=>{ if(!p.id) p.id=uid(); delete p.code; });
+  parts.forEach(p=>{ if(!p.id) p.id=uid(); delete p.code; if(p.mat==null) p.mat=""; if(p.fin==null) p.fin=""; if(p.th==null) p.th=0; });
 }
 
 /* riduce la foto (max 640 px) e la converte in JPEG: leggera da salvare e da mettere nel PDF */
@@ -220,22 +228,26 @@ function renderParts(){
   parts.forEach((p,i)=>{
     const ph=photos[p.id];
     const div=document.createElement("div"); div.className="prow";
-    div.innerHTML=`<div class="l1"><i class="sw" style="background:${color(i)}"></i>
+    div.innerHTML=`<div class="l1"><b class="num" style="margin:0">${i+1}.</b><i class="sw" style="background:${color(i)}"></i>
         <input class="nm" type="text" placeholder="Nome / codice del pezzo" data-k="name"></div>
       <div class="l2">
         <label class="f"><span>Largh. mm</span><input type="number" min="0" data-k="w"></label>
-        <label class="f"><span>Alt. mm</span><input type="number" min="0" data-k="h"></label>
+        <label class="f"><span>Lungh. mm</span><input type="number" min="0" data-k="h"></label>
         <label class="f"><span>Q.tà</span><input type="number" min="1" data-k="q"></label>
         <label class="chk" title="Può essere ruotato di 90°"><input type="checkbox" data-k="rot"> Ruota</label>
         <button class="ph" title="${ph?"Scatta una nuova foto":"Scatta una foto"}">${ph?`<img src="${ph.d}" alt="">`:"📷"}</button>
         <button class="gal rmph" style="color:inherit" title="Scegli dalla galleria / dai file">📁</button>
         ${ph?'<button class="rmph" title="Togli la foto">✕ foto</button>':""}
-        <button class="x" title="Elimina il pezzo">✕</button></div>`;
+        <button class="x" title="Elimina il pezzo">✕</button></div>
+      <div class="l2" style="margin-top:6px">
+        <label class="f" style="flex:1.4"><span>Materiale</span><input type="text" list="dlMat" placeholder="es. Acciaio inox" data-k="mat"></label>
+        <label class="f" style="flex:.8"><span>Spess. mm</span><input type="number" min="0" step="0.1" data-k="th"></label>
+        <label class="f" style="flex:1.2"><span>Finitura</span><input type="text" list="dlFin" placeholder="es. Satinata" data-k="fin"></label></div>`;
     div.querySelectorAll("input[data-k]").forEach(inp=>{
       const k=inp.dataset.k;
       if(k==="rot") inp.checked=!!p.rot; else inp.value=p[k]==null?"":p[k];
       inp.addEventListener("input",()=>{
-        p[k]= k==="name" ? inp.value : k==="rot" ? inp.checked : parseFloat(inp.value)||0;
+        p[k]= (k==="name"||k==="mat"||k==="fin") ? inp.value : k==="rot" ? inp.checked : parseFloat(inp.value)||0;
         save();
       });
     });
@@ -438,13 +450,16 @@ function solveAsync(cfg, items, budgetMs, onProgress, shouldStop){
 }
 
 /* ---------------- calcolo + UI ---------------- */
+/* materiale / spessore / finitura: pezzi diversi non stanno mai sulla stessa lamiera */
+const norm=s=>String(s||"").trim().toLowerCase();
+const attrLabel=o=>[String(o.mat||"").trim(), (+o.th>0?fmt(+o.th)+" mm":""), String(o.fin||"").trim()].filter(Boolean).join(" · ");
 function run(){
   const cfg={
     k:Math.max(0,parseFloat($("#kerf").value)||0), m:Math.max(0,parseFloat($("#margin").value)||0),
-    stock:stock.filter(s=>s.w>0&&s.h>0).map(s=>({W:s.w,H:s.h,q:s.q>0?Math.floor(s.q):Infinity})),
+    stock:stock.filter(s=>s.w>0&&s.h>0).map(s=>({W:s.w,H:s.h,q:s.q>0?Math.floor(s.q):Infinity,mat:norm(s.mat),th:+s.th||0,fin:norm(s.fin)})),
     guillotine:$("#cutmode").value==="g",
-    // copia di nome / codice / foto / misure al momento del calcolo (servono per legenda e PDF)
-    info:parts.map(p=>({name:p.name||"",w:p.w,h:p.h,photo:photos[p.id]||null}))
+    // copia di nome / foto / misure / materiale al momento del calcolo (servono per legenda e PDF)
+    info:parts.map(p=>({name:p.name||"",w:p.w,h:p.h,photo:photos[p.id]||null,attr:attrLabel(p)}))
   };
   const out=$("#out");
   if(!cfg.stock.length){ out.innerHTML='<div class="warn">Inserisci almeno un formato di lamiera valido.</div>'; return; }
@@ -452,22 +467,39 @@ function run(){
   parts.forEach((p,i)=>{
     if(!(p.w>0&&p.h>0&&p.q>0)) return;
     total+=p.q; if(total>3000) return;
-    for(let n=0;n<p.q;n++) items.push({pid:i,name:p.name||("Pezzo "+(i+1)),w:p.w,h:p.h,rot:!!p.rot});
+    for(let n=0;n<p.q;n++) items.push({pid:i,name:p.name||("Pezzo "+(i+1)),w:p.w,h:p.h,rot:!!p.rot,gk:norm(p.mat)+"|"+(+p.th||0)+"|"+norm(p.fin)});
   });
   if(!items.length){ out.innerHTML='<div class="warn">Nessun pezzo valido nell\'elenco.</div>'; return; }
   const token=++runToken; stopReq=false;
+  // un gruppo per ogni combinazione materiale / spessore / finitura: si calcola separatamente
+  const groups=new Map();
+  items.forEach(it=>{ if(!groups.has(it.gk)) groups.set(it.gk,{items:[],label:cfg.info[it.pid].attr,mat:it.gk.split("|")[0],th:+it.gk.split("|")[1],fin:it.gk.split("|")[2]}); groups.get(it.gk).items.push(it); });
+  const glist=[...groups.values()];
   const partArea=items.reduce((s,i)=>s+i.w*i.h,0);
   out.innerHTML='<div class="hint" id="prog">Ottimizzazione in corso…</div><div class="row"><button onclick="stopReq=true">Ferma e usa il migliore trovato</button></div>';
   save();
-  setTimeout(()=>{
-    solveAsync(cfg,items,parseInt($("#effort").value),(f,b)=>{
-      const p=$("#prog"); if(!p||token!==runToken) return;
-      const tot=b.bins.reduce((s,x)=>s+x.sw*x.sh,0);
-      p.textContent=`Ottimizzazione ${Math.round(f*100)}% — resa attuale ${tot?(100*partArea/tot).toFixed(1):0}% su ${b.bins.length} lamiere`+(b.unplaced.length?` (${b.unplaced.length} pezzi ancora fuori)`:"");
-    },()=>stopReq||token!==runToken).then(res=>{
+  const budgetTotal=parseInt($("#effort").value), N=items.length;
+  const fits=(s,g)=>(!s.mat||s.mat===g.mat)&&(!s.th||Math.abs(s.th-g.th)<1e-9)&&(!s.fin||s.fin===g.fin);
+  setTimeout(async()=>{
+    const rem=cfg.stock.map(s=>s.q), bins=[], unplaced=[], nostock=[]; let doneT=0;
+    for(const g of glist){
+      const idx=cfg.stock.map((_,i)=>i).filter(i=>fits(cfg.stock[i],g)&&rem[i]>0);
+      if(!idx.length){ unplaced.push(...g.items); nostock.push(g.label||"senza specifiche"); continue; }
+      const gcfg={...cfg,stock:idx.map(i=>({W:cfg.stock[i].W,H:cfg.stock[i].H,q:rem[i]}))};
+      const budget=Math.max(800,budgetTotal*g.items.length/N);
+      const r=await solveAsync(gcfg,g.items,budget,(f,b)=>{
+        const p=$("#prog"); if(!p||token!==runToken) return;
+        const tot=bins.concat(b.bins).reduce((s,x)=>s+x.sw*x.sh,0), fr=Math.min(1,(doneT+f*budget)/(budgetTotal+glist.length*800));
+        p.textContent=`Ottimizzazione ${Math.round(fr*100)}%`+(glist.length>1?` (gruppo ${glist.indexOf(g)+1}/${glist.length}${g.label?": "+g.label:""})`:"")+` — ${bins.length+b.bins.length} lamiere finora`;
+      },()=>stopReq||token!==runToken);
       if(token!==runToken) return;
-      last={cfg,res}; render(cfg,res,items.length);
-    });
+      doneT+=budget;
+      r.bins.forEach(b=>{ b.grp=g.label; rem[idx[b.t]]--; });
+      bins.push(...r.bins); unplaced.push(...r.unplaced);
+    }
+    if(token!==runToken) return;
+    const res={bins,unplaced,nostock};
+    last={cfg,res}; render(cfg,res,items.length);
   },30);
 }
 let runToken=0, stopReq=false;
@@ -483,15 +515,17 @@ function render(cfg,res,nItems){
     const names={}; res.unplaced.forEach(u=>names[u.name]=(names[u.name]||0)+1);
     html+=`<div class="warn"><b>${res.unplaced.length} pezzi non sistemati</b> (${Object.entries(names).map(([n,c])=>c+"× "+n).join(", ")}). Controlla che entrino nella lamiera (al netto del margine) o aumenta il n° massimo di lamiere.</div>`;
   }
+  if(res.nostock&&res.nostock.length) html+=`<div class="warn"><b>Nessuna lamiera disponibile</b> per: ${res.nostock.map(esc).join("; ")}. Aggiungi un formato con quel materiale / spessore / finitura (o lascia vuoti quei campi).</div>`;
   html+=`<div class="stats">
     <div class="stat"><b>${nSheets}</b><small>lamiere usate</small></div>
     <div class="stat"><b>${nItems-res.unplaced.length}/${nItems}</b><small>pezzi sistemati</small></div>
     <div class="stat"><b>${nSheets?(100*partArea/totalArea).toFixed(1):0}%</b><small>resa sul totale lamiere</small></div>
     <div class="stat"><b>${nSheets>1?(100*partArea/(totalArea-res.bins[nSheets-1].sw*res.bins[nSheets-1].sh+lastBoxArea(res,cfg))).toFixed(1)+"%":"—"}</b><small>resa escluso avanzo ultima</small></div>
   </div>
+  ${nSheets?`<div class="card" style="padding:10px 12px;margin:0 0 12px;background:#f4f8ff"><b>Lamiere da preparare: ${nSheets}</b>${breakdownHTML(res)}</div>`:""}
   <div class="row noprint" style="margin:0 0 14px">
-    <button class="primary" onclick="exportPDF()">Scarica PDF</button>
-    <button class="primary" onclick="exportDXF()">Scarica DXF</button>
+    <button class="primary" onclick="exportPDF()">Scarica / condividi PDF</button>
+    <button class="primary" onclick="exportDXF()">Scarica / condividi DXF</button>
     <button onclick="exportCutList()">Scarica elenco CSV</button>
     <button onclick="window.print()">Stampa</button>
   </div>
@@ -499,10 +533,19 @@ function render(cfg,res,nItems){
   res.bins.forEach((b,bi)=>{
     let pa=0; b.items.forEach(({it})=>pa+=it.w*it.h);
     const sheetArea=b.sw*b.sh;
-    html+=`<div class="sheet"><div class="hd">Lamiera ${bi+1} — ${fmt(b.sw)}×${fmt(b.sh)} mm <span>${b.items.length} pezzi${b.cuts?" · "+b.cuts.length+" tagli":""} · resa ${(100*pa/sheetArea).toFixed(1)}% · scarto ${((sheetArea-pa)/1e6).toFixed(3)} m²</span></div><div class="sheetbody"><div class="svgwrap">${sheetSVG(b,cfg,bi)}</div>${legendHTML(b,cfg)}</div></div>`;
+    html+=`<div class="sheet"><div class="hd">Lamiera ${bi+1} — ${fmt(b.sw)}×${fmt(b.sh)} mm${b.grp?` — <b style="color:#1a56db">${esc(b.grp)}</b>`:""} <span>${b.items.length} pezzi${b.cuts?" · "+b.cuts.length+" tagli":""} · resa ${(100*pa/sheetArea).toFixed(1)}% · scarto ${((sheetArea-pa)/1e6).toFixed(3)} m²</span></div><div class="sheetbody"><div class="svgwrap">${sheetSVG(b,cfg,bi)}</div>${legendHTML(b,cfg)}</div></div>`;
   });
   out.innerHTML=html;
   out.querySelectorAll(".lg .th img").forEach(im=>im.addEventListener("click",()=>{ $("#lb img").src=im.src; $("#lb").style.display="flex"; }));
+}
+/* riepilogo: quante lamiere per formato e per materiale / spessore / finitura */
+function breakdownRows(res){
+  const m=new Map();
+  res.bins.forEach(b=>{ const k=(b.grp||"")+"|"+b.sw+"|"+b.sh; const e=m.get(k)||{grp:b.grp||"",sw:b.sw,sh:b.sh,n:0}; e.n++; m.set(k,e); });
+  return [...m.values()];
+}
+function breakdownHTML(res){
+  return `<ul style="margin:6px 0 0;padding-left:18px">`+breakdownRows(res).map(e=>`<li><b>${e.n}</b> × ${fmt(e.sw)}×${fmt(e.sh)} mm${e.grp?` — ${esc(e.grp)}`:""}</li>`).join("")+`</ul>`;
 }
 function lastBoxArea(res,cfg){
   const L=res.bins[res.bins.length-1]; let mx=0,my=0;
@@ -585,7 +628,7 @@ function legendHTML(b,cfg){
     const f=cfg.info[pid]||{name:"",w:0,h:0,photo:null};
     const th=f.photo?`<img src="${f.photo.d}" alt="">`:`<span>nessuna foto</span>`;
     return `<div class="lg"><div class="th" style="background:${f.photo?"#fff":color(pid)}">${th}</div>
-      <div class="tx"><b>${esc(f.name||"Pezzo "+(pid+1))}</b><br>${fmt(f.w)}×${fmt(f.h)} mm · <b>×${n}</b></div></div>`;
+      <div class="tx"><b>${esc(f.name||"Pezzo "+(pid+1))}</b><br>${fmt(f.w)}×${fmt(f.h)} mm · <b>×${n}</b>${f.attr?`<br><span style="color:#6b7385">${esc(f.attr)}</span>`:""}</div></div>`;
   }).join("")+`</div>`;
 }
 
@@ -612,15 +655,34 @@ function fmt(n){ return Math.round(n*100)/100; }
 function esc(t){ return String(t).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
 
 /* ---------------- export ---------------- */
+/* condivisione nativa (WhatsApp, Gmail, Drive, AirDrop...): foglio di condivisione del telefono / del sistema */
+let lastFile=null;
+async function shareFile(){
+  if(!lastFile) return;
+  const {blob,name,type}=lastFile, msg=document.getElementById("shmsg");
+  const tries=[type, "application/octet-stream"];
+  for(const t of tries){
+    const f=new File([blob],name,{type:t});
+    if(navigator.canShare && navigator.canShare({files:[f]})){
+      try{ await navigator.share({files:[f],title:name,text:name}); return; }
+      catch(e){ if(e&&e.name==="AbortError") return; }
+    }
+  }
+  if(msg) msg.textContent="Questo dispositivo non permette di condividere questo tipo di file direttamente: usa il link per scaricarlo e poi allegalo dove vuoi.";
+}
 function download(name,text,type){
-  const url=URL.createObjectURL(new Blob([text],{type:type||"text/plain"}));
+  const blob=new Blob([text],{type:type||"text/plain"});
+  lastFile={blob,name,type:type||"text/plain"};
+  const url=URL.createObjectURL(blob);
   const a=document.createElement("a");
   a.href=url; a.download=name; a.style.display="none";
   document.body.appendChild(a); a.click(); a.remove();
   // se il browser blocca il download automatico, resta un link cliccabile (e uno per aprirlo in una nuova scheda)
   let box=document.getElementById("dl");
   if(box){
-    box.innerHTML=`File pronto: <a href="${url}" download="${name}"><b>${name}</b></a> · <a href="${url}" target="_blank" rel="noopener">apri in nuova scheda</a> <span style="color:#6b7385">(se il download non parte da solo, usa questo link)</span>`;
+    const canShare=!!(navigator.canShare&&navigator.share);
+    box.innerHTML=`<div style="margin-bottom:6px">File pronto: <a href="${url}" download="${name}"><b>${name}</b></a> · <a href="${url}" target="_blank" rel="noopener">apri in nuova scheda</a> <span style="color:#6b7385">(se il download non parte da solo, usa questo link)</span></div>`
+      +(canShare?`<button class="primary" onclick="shareFile()">📤 Condividi ${name} (WhatsApp, Gmail, …)</button> <span id="shmsg" style="color:#b33"></span>`:`<span style="color:#6b7385">La condivisione diretta non è disponibile in questo browser: allega il file scaricato.</span>`);
   }
 }
 function exportDXF(){
@@ -660,6 +722,11 @@ function exportPDF(){
   add("<< /Type /Catalog /Pages 2 0 R >>"); add("");
   add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
   add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+  { // prima pagina: riepilogo di quante lamiere servono
+    let t=`0 g BT /F2 18 Tf 1 0 0 1 40 790 Tm (Riepilogo: ${n} lamiere) Tj ET\n`, y=760;
+    for(const e of breakdownRows(res)){ t+=`BT /F1 13 Tf 1 0 0 1 40 ${y} Tm (${pdfStr(`${e.n} x ${fmt(e.sw)} x ${fmt(e.sh)} mm`+(e.grp?" - "+e.grp:""))}) Tj ET\n`; y-=22; if(y<60) break; }
+    addPage(t,595,842);
+  }
   res.bins.forEach((b,bi)=>{
     const cfg={...cfg0,W:b.sw,H:b.sh};
     const Wp=cfg.W*K, Hp=cfg.H*K; let c="";
@@ -683,7 +750,7 @@ function exportPDF(){
         c+=`0 g BT /F2 ${f(fs)} Tf ${m1} Tm (${label}) Tj ET\nBT /F1 ${f(fs*0.8)} Tf ${m2} Tm (${pdfStr(dim)}) Tj ET\n`;
       }
     }
-    c+=`0 g BT /F1 9 Tf 1 0 0 1 ${f(cfg.m*K+4)} ${f(Hp-cfg.m*K-12)} Tm (Lamiera ${bi+1}/${n} - ${fmt(cfg.W)} x ${fmt(cfg.H)} mm) Tj ET\n`;
+    c+=`0 g BT /F1 9 Tf 1 0 0 1 ${f(cfg.m*K+4)} ${f(Hp-cfg.m*K-12)} Tm (${pdfStr(`Lamiera ${bi+1}/${n} - ${fmt(cfg.W)} x ${fmt(cfg.H)} mm`+(b.grp?" - "+b.grp:""))}) Tj ET\n`;
     if(b.cuts){ // sequenza numerata dei tagli (rosso tratteggiato)
       const lab=Math.max(10,Math.max(Wp,Hp)/110);
       for(const ct of b.cuts){
@@ -700,7 +767,7 @@ function exportPDF(){
     { // legenda dei pezzi di questa lamiera: foto (se c'è), codice, nome, misure, quantità
       const groups=groupParts(b), per=7;
       for(let s=0;s<groups.length;s+=per){
-        let t=`0 g BT /F2 13 Tf 1 0 0 1 40 800 Tm (${pdfStr(`Lamiera ${bi+1}/${n} - ${fmt(cfg.W)} x ${fmt(cfg.H)} mm - pezzi`)}) Tj ET\n`;
+        let t=`0 g BT /F2 13 Tf 1 0 0 1 40 800 Tm (${pdfStr(`Lamiera ${bi+1}/${n} - ${fmt(cfg.W)} x ${fmt(cfg.H)} mm - pezzi`)}) Tj ET\n`+(b.grp?`BT /F1 11 Tf 1 0 0 1 40 784 Tm (${pdfStr("Materiale / spessore / finitura: "+b.grp)}) Tj ET\n`:"");
         const xo=[];
         groups.slice(s,s+per).forEach(({pid,n:cnt},i)=>{
           const inf=cfg0.info[pid]||{name:"",w:0,h:0}, top=772-i*104, S=90;
@@ -718,6 +785,7 @@ function exportPDF(){
           t+=`0 g BT /F2 16 Tf 1 0 0 1 145 ${f(top-22)} Tm (${pdfStr(title)}) Tj ET\n`;
           t+=`BT /F1 11 Tf 1 0 0 1 145 ${f(top-44)} Tm (Misure: ${fmt(inf.w)} x ${fmt(inf.h)} mm) Tj ET\n`;
           t+=`BT /F2 11 Tf 1 0 0 1 145 ${f(top-62)} Tm (Quantita su questa lamiera: ${cnt}) Tj ET\n`;
+          if(inf.attr) t+=`BT /F1 10 Tf 1 0 0 1 145 ${f(top-80)} Tm (${pdfStr(inf.attr)}) Tj ET\n`;
         });
         addPage(t,595,842,xo);
       }
@@ -732,7 +800,7 @@ function exportPDF(){
       }
     }
   });
-  objs[1]=`<< /Type /Pages /Kids [${pageIds.map(i=>i+" 0 R").join(" ")}] /Count ${n} >>`;
+  objs[1]=`<< /Type /Pages /Kids [${pageIds.map(i=>i+" 0 R").join(" ")}] /Count ${pageIds.length} >>`;
   let pdf="%PDF-1.4\n"; const off=[];
   objs.forEach((o,i)=>{ off.push(pdf.length); pdf+=`${i+1} 0 obj\n${o}\nendobj\n`; });
   const xr=pdf.length;
@@ -746,9 +814,9 @@ function hsl2rgb(h,s,l){
 }
 function exportCutList(){
   if(!last) return; const {cfg,res}=last;
-  let c="lamiera;formato;pezzo;x;y;larghezza;altezza;ruotato\n";
+  let c="lamiera;formato;materiale/spessore/finitura;pezzo;x;y;larghezza;lunghezza;ruotato\n";
   res.bins.forEach((b,bi)=>pieceRects(b,cfg).forEach(p=>{
-    c+=`${bi+1};${fmt(b.sw)}x${fmt(b.sh)};${p.it.name};${fmt(p.x)};${fmt(p.y)};${fmt(p.w)};${fmt(p.h)};${p.rot?"si":"no"}\n`;
+    c+=`${bi+1};${fmt(b.sw)}x${fmt(b.sh)};${b.grp||""};${p.it.name};${fmt(p.x)};${fmt(p.y)};${fmt(p.w)};${fmt(p.h)};${p.rot?"si":"no"}\n`;
   }));
   download("elenco-taglio.csv",c,"text/csv");
 }
@@ -761,14 +829,14 @@ $("#importCsv").onclick=()=>{
     const c=l.split(/[;\t,]/).map(x=>x.trim());
     const w=parseFloat(c[1]), h=parseFloat(c[2]);
     if(!(w>0&&h>0)) continue; // salta intestazione / righe non valide
-    np.push({id:uid(),name:c[0]||"Pezzo",w,h,q:parseInt(c[3])||1,rot:c[4]===undefined||c[4]===""?true:!/^(0|no|n|false)$/i.test(c[4])});
+    np.push({id:uid(),name:c[0]||"Pezzo",w,h,q:parseInt(c[3])||1,rot:c[4]===undefined||c[4]===""?true:!/^(0|no|n|false)$/i.test(c[4]),mat:c[5]||"",th:parseFloat(c[6])||0,fin:c[7]||""});
   }
   if(np.length){ parts=np; renderParts(); save(); }
 };
 $("#exportCsv").onclick=()=>{
-  $("#csv").value=parts.map(p=>[p.name,p.w,p.h,p.q,p.rot?1:0].join(";")).join("\n");
+  $("#csv").value=parts.map(p=>[p.name,p.w,p.h,p.q,p.rot?1:0,p.mat||"",p.th||"",p.fin||""].join(";")).join("\n");
 };
-$("#addPart").onclick=()=>{ parts.push({id:uid(),name:"Pezzo "+(parts.length+1),w:500,h:300,q:1,rot:true}); renderParts(); save(); };
+$("#addPart").onclick=()=>{ parts.push({id:uid(),name:"Pezzo "+(parts.length+1),w:500,h:300,q:1,rot:true,mat:"",th:0,fin:""}); renderParts(); save(); };
 $("#run").onclick=run;
 ["kerf","margin","cutmode"].forEach(id=>$("#"+id).addEventListener("input",save));
 

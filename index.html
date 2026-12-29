@@ -47,6 +47,12 @@
   /* risultato: lamiera + legenda con foto */
   .sheetbody{display:flex;gap:12px;align-items:flex-start}
   .svgwrap{flex:1;min-width:0}
+  #out.mv .pc{cursor:grab}
+  #out.mv svg.sh{touch-action:none;user-select:none;-webkit-user-select:none}
+  .pc.src{opacity:.25}
+  .pc.proxy{opacity:.85;pointer-events:none;filter:drop-shadow(0 3px 5px rgba(0,0,0,.35))}
+  #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#222;color:#fff;padding:9px 14px;border-radius:8px;font-size:13px;z-index:60;max-width:90vw;display:none;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+  #toast.bad{background:#b3261e}
   .legend{width:200px;flex:none}
   .lg{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:5px;margin-bottom:6px;background:#fff}
   .lg .th{width:56px;height:56px;border-radius:4px;flex:none;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:10px;color:#555;text-align:center}
@@ -524,7 +530,7 @@ function run(){
     }
     if(token!==runToken) return;
     const res={bins,unplaced,nostock};
-    last={cfg,res}; render(cfg,res,items.length);
+    mvHist=[]; last={cfg,res,n:items.length}; render(cfg,res,items.length);
   },30);
 }
 let runToken=0, stopReq=false;
@@ -554,6 +560,8 @@ function render(cfg,res,nItems){
     <button onclick="exportCutList()">Scarica elenco CSV</button>
     <button onclick="window.print()">Stampa</button>
   </div>
+  ${nSheets?`<div class="row noprint" style="margin:0 0 6px"><button id="mvBtn" onclick="toggleMove()"></button><button id="undoBtn" onclick="undoMove()">↶ Annulla spostamento</button></div>
+  <div class="hint noprint" style="margin:0 0 12px">Trascina un pezzo per spostarlo: si aggancia da solo ai bordi e ai pezzi vicini (con lo spazio di taglio) e, se non c'è posto, va nel punto libero più vicino. Puoi portarlo anche su un'altra lamiera dello stesso materiale. ${cfg.guillotine?"Con la cesoia sono accettati solo spostamenti che si tagliano ancora da bordo a bordo; la sequenza dei tagli si aggiorna da sola.":""}</div>`:""}
   <div id="dl" class="hint noprint" style="margin:-8px 0 12px"></div>`;
   res.bins.forEach((b,bi)=>{
     let pa=0; b.items.forEach(({it})=>pa+=it.w*it.h);
@@ -562,6 +570,7 @@ function render(cfg,res,nItems){
   });
   out.innerHTML=html;
   out.querySelectorAll(".lg .th img").forEach(im=>im.addEventListener("click",()=>{ $("#lb img").src=im.src; $("#lb").style.display="flex"; }));
+  setMoveUI();
 }
 /* riepilogo: quante lamiere per formato e per materiale / spessore / finitura */
 function breakdownRows(res){
@@ -659,11 +668,13 @@ function legendHTML(b,cfg){
 
 function sheetSVG(b,cfg,bi){
   const W=b.sw,H=b.sh, sw=Math.max(W,H)/900;
-  let s=`<svg viewBox="${-sw*2} ${-sw*2} ${W+sw*4} ${H+sw*4}" xmlns="http://www.w3.org/2000/svg" font-family="Arial,sans-serif">`;
+  let s=`<svg class="sh" data-bi="${bi}" viewBox="${-sw*2} ${-sw*2} ${W+sw*4} ${H+sw*4}" xmlns="http://www.w3.org/2000/svg" font-family="Arial,sans-serif">`;
   s+=`<rect x="0" y="0" width="${W}" height="${H}" fill="#fafbfc" stroke="#333" stroke-width="${sw*1.5}"/>`;
   if(cfg.m>0) s+=`<rect x="${cfg.m}" y="${cfg.m}" width="${W-2*cfg.m}" height="${H-2*cfg.m}" fill="none" stroke="#bbb" stroke-width="${sw}" stroke-dasharray="${sw*6} ${sw*4}"/>`;
+  let pidx=-1;
   for(const p of pieceRects(b,cfg)){
-    s+=`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="${color(p.it.pid)}" stroke="#222" stroke-width="${sw}"/>`;
+    pidx++;
+    s+=`<g class="pc" data-bi="${bi}" data-i="${pidx}"><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="${color(p.it.pid)}" stroke="#222" stroke-width="${sw}"/>`;
     const fo=p.it.fold||0; // cabaret: linee di piega
     if(fo>0&&p.w>2*fo&&p.h>2*fo) s+=`<rect x="${p.x+fo}" y="${p.y+fo}" width="${p.w-2*fo}" height="${p.h-2*fo}" fill="none" stroke="#1a56db" stroke-width="${sw}" stroke-dasharray="${sw*5} ${sw*3}"/>`;
     const short=Math.min(p.w,p.h), long=Math.max(p.w,p.h);
@@ -675,9 +686,125 @@ function sheetSVG(b,cfg,bi){
       const tr=vertical?` transform="rotate(-90 ${cx} ${cy})"`:"";
       s+=`<g${tr} text-anchor="middle" fill="#111"><text x="${cx}" y="${cy-fs*0.1}" font-size="${fs}" font-weight="600">${esc(label)}</text><text x="${cx}" y="${cy+fs*1.15}" font-size="${fs*0.85}">${dim}</text></g>`;
     }
+    s+=`</g>`;
   }
   return s+cutsSVG(b)+"</svg>";
 }
+/* ===== spostamento manuale dei pezzi (trascina e si riallinea da solo) ===== */
+let moveMode=!!(window.matchMedia&&matchMedia("(pointer:fine)").matches), mvHist=[], dragSt=null, toastT=0;
+function toast(msg,bad){
+  let t=$("#toast"); if(!t){ t=document.createElement("div"); t.id="toast"; document.body.appendChild(t); }
+  t.textContent=msg; t.className=bad?"bad":""; t.style.display="block"; clearTimeout(toastT); toastT=setTimeout(()=>t.style.display="none",3200);
+}
+function setMoveUI(){
+  $("#out").classList.toggle("mv",moveMode);
+  const b=$("#mvBtn"); if(b){ b.textContent=moveMode?"✋ Sposta pezzi: ATTIVO":"✋ Sposta pezzi: spento"; b.className=moveMode?"primary":""; }
+  const u=$("#undoBtn"); if(u) u.disabled=!mvHist.length;
+}
+function toggleMove(){ moveMode=!moveMode; setMoveUI(); toast(moveMode?"Trascina i pezzi sulla lamiera":"Spostamento spento: puoi scorrere la pagina",false); }
+function rerender(){ const y=window.scrollY; render(last.cfg,last.res,last.n); window.scrollTo(0,y); }
+function snapshotBins(){ return last.res.bins.map(b=>({b,items:b.items.slice(),pos:b.items.map(e=>[e.r.x,e.r.y])})); }
+function undoMove(){
+  const s=mvHist.pop(); if(!s||!last) return;
+  last.res.bins=s.map(x=>x.b);
+  s.forEach(x=>{ x.b.items=x.items; x.items.forEach((e,i)=>{ e.r.x=x.pos[i][0]; e.r.y=x.pos[i][1]; }); });
+  rerender(); toast("Spostamento annullato",false);
+}
+function svgPt(svg,cx,cy){ const p=svg.createSVGPoint(); p.x=cx; p.y=cy; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+/* posizione valida: dentro il margine e a distanza >= spazio di taglio dagli altri pezzi */
+function placeOK(b,cfg,rects,w,h,x,y){
+  const k=cfg.k, E=1e-6;
+  if(x<cfg.m-E||y<cfg.m-E||x+w>b.sw-cfg.m+E||y+h>b.sh-cfg.m+E) return false;
+  for(const o of rects) if(x<o.x+o.w+k-E && x+w+k>o.x+E && y<o.y+o.h+k-E && y+h+k>o.y+E) return false;
+  return true;
+}
+/* cesoia: dopo lo spostamento la lamiera deve restare tagliabile da bordo a bordo */
+function cutsOK(b,cfg,others,entry,x,y){
+  if(!cfg.guillotine) return true;
+  const e={it:entry.it,r:Object.assign({},entry.r,{x:x-cfg.m,y:y-cfg.m})};
+  return computeCuts({sw:b.sw,sh:b.sh,items:others.concat([e])},cfg)!==null;
+}
+/* dove finisce davvero il pezzo se lo lascio in (fx,fy): aggancio ai bordi / pezzi vicini, altrimenti il punto valido più vicino */
+function resolveMove(b,cfg,entry,fx,fy,thr){
+  const others=b.items.filter(e=>e!==entry), rects=pieceRects({items:others},cfg);
+  const mp=pieceRects({items:[entry]},cfg)[0], w=mp.w, h=mp.h, m=cfg.m, k=cfg.k;
+  const minX=m, maxX=b.sw-m-w, minY=m, maxY=b.sh-m-h;
+  if(maxX<minX-1e-6||maxY<minY-1e-6) return null;
+  fx=Math.min(maxX,Math.max(minX,fx)); fy=Math.min(maxY,Math.max(minY,fy));
+  const xs=[minX,maxX], ys=[minY,maxY];
+  for(const o of rects){ xs.push(o.x+o.w+k,o.x-k-w,o.x,o.x+o.w-w); ys.push(o.y+o.h+k,o.y-k-h,o.y,o.y+o.h-h); }
+  const uniq=(a,lo,hi,f)=>[...new Set(a.filter(v=>v>=lo-1e-6&&v<=hi+1e-6).map(v=>Math.round(Math.min(hi,Math.max(lo,v))*1000)/1000))].sort((p,q)=>Math.abs(p-f)-Math.abs(q-f)).slice(0,24);
+  const X=uniq(xs,minX,maxX,fx), Y=uniq(ys,minY,maxY,fy);
+  const snap=(v,arr)=>{ let best=v,bd=thr; for(const c of arr){ const d=Math.abs(c-v); if(d<=bd){bd=d;best=c;} } return best; };
+  const sx=snap(fx,X), sy=snap(fy,Y);
+  const ok=(x,y)=>placeOK(b,cfg,rects,w,h,x,y);
+  if(ok(sx,sy)&&cutsOK(b,cfg,others,entry,sx,sy)) return {x:sx,y:sy,w,h};
+  const cand=[];
+  for(const x of X) for(const y of Y) if(ok(x,y)) cand.push([(x-fx)*(x-fx)+(y-fy)*(y-fy),x,y]);
+  cand.sort((p,q)=>p[0]-q[0]);
+  for(let i=0;i<Math.min(cand.length,60);i++) if(cutsOK(b,cfg,others,entry,cand[i][1],cand[i][2])) return {x:cand[i][1],y:cand[i][2],w,h};
+  return null;
+}
+function dragTarget(e){
+  const d=dragSt, el=document.elementFromPoint(e.clientX,e.clientY), tsvg=el&&el.closest?el.closest("svg.sh"):null;
+  d.tsvg=tsvg; d.tb=null; d.res=null; d.why="";
+  if(!tsvg){ d.why="Rilascia il pezzo su una lamiera"; return; }
+  const tb=last.res.bins[+tsvg.dataset.bi]; if(!tb) return;
+  if((tb.grp||"")!==(d.b.grp||"")){ d.why="Quella lamiera è di un altro materiale / spessore / finitura"; return; }
+  d.tb=tb;
+  const P=svgPt(tsvg,e.clientX,e.clientY), vb=tsvg.viewBox.baseVal, thr=vb.width/Math.max(1,tsvg.getBoundingClientRect().width)*16;
+  d.res=resolveMove(tb,last.cfg,d.entry,P.x-d.off.x,P.y-d.off.y,thr);
+  if(!d.res) d.why=last.cfg.guillotine?"Lì non c'è posto, o la lamiera non si taglierebbe più a cesoia":"Lì non c'è posto";
+}
+function showGhost(){
+  const d=dragSt; document.querySelectorAll("#out .ghost").forEach(g=>g.remove());
+  if(!d.tsvg||!d.res) return;
+  const sw=Math.max(d.tb.sw,d.tb.sh)/900, g=document.createElementNS("http://www.w3.org/2000/svg","rect");
+  g.setAttribute("class","ghost"); g.setAttribute("x",d.res.x); g.setAttribute("y",d.res.y); g.setAttribute("width",d.res.w); g.setAttribute("height",d.res.h);
+  g.setAttribute("fill","rgba(26,160,90,.18)"); g.setAttribute("stroke","#12a05a"); g.setAttribute("stroke-width",sw*2); g.setAttribute("stroke-dasharray",`${sw*6} ${sw*4}`);
+  g.style.pointerEvents="none"; d.tsvg.insertBefore(g,d.tsvg.querySelector(".pc"));
+}
+function onDrag(e){
+  const d=dragSt; if(!d) return;
+  if(!d.moved&&Math.hypot(e.clientX-d.sx,e.clientY-d.sy)<4) return;
+  if(!d.moved){ d.moved=true; d.g.classList.add("src"); d.proxy=d.g.cloneNode(true); d.proxy.classList.add("proxy"); d.svg.appendChild(d.proxy); d.svg.style.overflow="visible"; }
+  e.preventDefault();
+  const P=svgPt(d.svg,e.clientX,e.clientY);
+  d.proxy.setAttribute("transform",`translate(${P.x-d.off.x-d.mp.x} ${P.y-d.off.y-d.mp.y})`);
+  const now=performance.now(); if(now-d.t<70) return; d.t=now;
+  dragTarget(e); showGhost();
+}
+function dragCleanup(){
+  const d=dragSt; if(!d) return;
+  document.removeEventListener("pointermove",onDrag); document.removeEventListener("pointerup",endDrag); document.removeEventListener("pointercancel",cancelDrag); document.removeEventListener("keydown",dragKey);
+  if(d.proxy) d.proxy.remove(); d.g.classList.remove("src"); d.svg.style.overflow="";
+  document.querySelectorAll("#out .ghost").forEach(g=>g.remove()); dragSt=null;
+}
+function cancelDrag(){ dragCleanup(); }
+function dragKey(e){ if(e.key==="Escape") cancelDrag(); }
+function endDrag(e){
+  const d=dragSt; if(!d) return;
+  if(!d.moved){ dragCleanup(); return; }
+  dragTarget(e);
+  const {tb,res,why,entry,b}=d; dragCleanup();
+  if(!tb||!res){ toast(why||"Spostamento non possibile",true); return; }
+  const cfg=last.cfg;
+  mvHist.push(snapshotBins()); if(mvHist.length>50) mvHist.shift();
+  if(tb!==b){ b.items.splice(b.items.indexOf(entry),1); tb.items.push(entry); }
+  entry.r.x=res.x-cfg.m; entry.r.y=res.y-cfg.m;
+  last.res.bins=last.res.bins.filter(x=>x.items.length);
+  rerender();
+  toast(tb!==b?"Pezzo spostato su un'altra lamiera":"Pezzo spostato e riallineato",false);
+}
+document.addEventListener("pointerdown",e=>{
+  if(!moveMode||!last||(e.button!==undefined&&e.button>0)||dragSt) return;
+  const g=e.target.closest?e.target.closest("#out g.pc"):null; if(!g) return;
+  const svg=g.ownerSVGElement, b=last.res.bins[+g.dataset.bi], entry=b&&b.items[+g.dataset.i]; if(!entry) return;
+  e.preventDefault();
+  const mp=pieceRects({items:[entry]},last.cfg)[0], P=svgPt(svg,e.clientX,e.clientY);
+  dragSt={svg,g,b,entry,mp,off:{x:P.x-mp.x,y:P.y-mp.y},moved:false,sx:e.clientX,sy:e.clientY,t:0,tsvg:null,tb:null,res:null,why:""};
+  document.addEventListener("pointermove",onDrag,{passive:false}); document.addEventListener("pointerup",endDrag); document.addEventListener("pointercancel",cancelDrag); document.addEventListener("keydown",dragKey);
+});
 function fmt(n){ return Math.round(n*100)/100; }
 function esc(t){ return String(t).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
 

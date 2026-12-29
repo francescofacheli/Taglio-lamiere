@@ -26,10 +26,34 @@
     main{padding:10px}
     .card{padding:11px}
     input[type=number],input[type=text],select,textarea{font-size:16px} /* evita lo zoom automatico su iPhone */
-    #parts td[style*="68px"]{width:56px!important} #parts td[style*="54px"]{width:46px!important} #parts td[style*="42px"]{width:34px!important}
     button{padding:9px 12px}
     header span{display:none}
+    .sheetbody{flex-direction:column}
+    .legend{width:100%!important;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
   }
+  /* elenco pezzi */
+  .prow{border:1px solid var(--line);border-radius:6px;padding:7px;margin-bottom:7px}
+  .prow .l1,.prow .l2{display:flex;gap:6px;align-items:flex-end}
+  .prow .l1{margin-bottom:6px;align-items:center}
+  .prow .l1 .nm{flex:1;min-width:0}
+  .prow .l2 label.f{flex:1;min-width:0;margin:0}
+  .prow .l2 label.f span{display:block;font-size:10px;color:var(--mut)}
+  .prow .l2 label.chk{display:flex;align-items:center;gap:3px;font-size:12px;margin:0 0 6px;white-space:nowrap}
+  .prow .sw{width:12px;height:12px;border-radius:3px;flex:none}
+  .prow .ph{width:40px;height:40px;padding:0;overflow:hidden;flex:none;font-size:18px;line-height:1}
+  .prow .ph img{width:100%;height:100%;object-fit:cover;display:block}
+  .prow .rmph{padding:2px 6px;font-size:11px;color:#b33;flex:none}
+  /* risultato: lamiera + legenda con foto */
+  .sheetbody{display:flex;gap:12px;align-items:flex-start}
+  .svgwrap{flex:1;min-width:0}
+  .legend{width:200px;flex:none}
+  .lg{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:5px;margin-bottom:6px;background:#fff}
+  .lg .th{width:56px;height:56px;border-radius:4px;flex:none;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:10px;color:#555;text-align:center}
+  .lg .th img{width:100%;height:100%;object-fit:cover;cursor:zoom-in;display:block}
+  .lg .tx{font-size:12px;line-height:1.3;min-width:0;overflow-wrap:anywhere}
+  .lg .tx b{font-size:13px}
+  #lb{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+  #lb img{max-width:100%;max-height:100%;border-radius:6px;background:#fff}
   .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:16px}
   .card h2{margin:0 0 10px;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -86,15 +110,15 @@
 
   <div class="card">
     <h2>Pezzi</h2>
-    <table id="parts">
-      <thead><tr><th></th><th>Nome</th><th>Largh.</th><th>Alt.</th><th>Q.tà</th><th title="Può essere ruotato di 90°">Ruota</th><th></th></tr></thead>
-      <tbody></tbody>
-    </table>
+    <div id="parts"></div>
+    <input type="file" id="photoInput" accept="image/*" style="display:none">
+    <input type="file" id="camInput" accept="image/*" capture="environment" style="display:none">
+    <div class="hint" id="phwarn" style="color:#b33"></div>
     <div class="row">
       <button id="addPart">+ Aggiungi pezzo</button>
       <button class="primary" id="run">Calcola disposizione</button>
     </div>
-    <div class="hint">Togli la spunta “Ruota” per i pezzi con venatura / finitura direzionale: restano nell'orientamento inserito (larghezza lungo X della lamiera).</div>
+    <div class="hint">La foto è facoltativa (📷 scatta con la fotocamera del telefono, 📁 sceglie dalla galleria): compare accanto alla lamiera e nel PDF, insieme al nome/codice del pezzo. Togli la spunta “Ruota” per i pezzi con venatura / finitura direzionale: restano nell'orientamento inserito (larghezza lungo X della lamiera).</div>
     <details>
       <summary>Incolla / importa elenco (CSV)</summary>
       <textarea id="csv" placeholder="nome;larghezza;altezza;quantità;ruota(1/0)&#10;Pannello A;800;400;4;1"></textarea>
@@ -103,6 +127,7 @@
   </div>
 </div>
 
+<div id="lb" onclick="this.style.display='none'"><img alt=""></div>
 <div id="right">
   <div class="card">
     <h2>Risultato</h2>
@@ -143,36 +168,82 @@ function renderStock(){
 $("#addStock").onclick=()=>{ stock.push({w:2000,h:1000,q:0}); renderStock(); save(); };
 
 function color(i){ return `hsl(${(i*57+200)%360} 60% 78%)`; }
+/* le foto stanno in una chiave a parte (sono più pesanti): { idPezzo: {d:dataURL, w, h} } */
+const PSTORE = "nesting-lamiere-photos-v1";
+let photos = {};
+const uid = () => Math.random().toString(36).slice(2,10);
 function save(){
   try{ localStorage.setItem(STORE, JSON.stringify({parts, stock,kerf:$("#kerf").value, margin:$("#margin").value, cutmode:$("#cutmode").value})); }catch(e){}
 }
+function savePhotos(){
+  try{ localStorage.setItem(PSTORE, JSON.stringify(photos)); $("#phwarn").textContent=""; }
+  catch(e){ $("#phwarn").textContent="Memoria piena: le foto restano valide finché non chiudi la pagina, ma non vengono salvate. Usa foto meno numerose."; }
+}
 function load(){
   try{
-    const d = JSON.parse(localStorage.getItem(STORE)||"null"); if(!d) return;
-    parts = d.parts; if(Array.isArray(d.stock)&&d.stock.length) stock=d.stock; ["kerf","margin"].forEach(k=>{ if(d[k]!=null) $("#"+k).value=d[k]; }); if(d.cutmode) $("#cutmode").value=d.cutmode;
+    const d = JSON.parse(localStorage.getItem(STORE)||"null");
+    if(d){
+      parts = d.parts; if(Array.isArray(d.stock)&&d.stock.length) stock=d.stock; ["kerf","margin"].forEach(k=>{ if(d[k]!=null) $("#"+k).value=d[k]; }); if(d.cutmode) $("#cutmode").value=d.cutmode;
+    }
+    photos = JSON.parse(localStorage.getItem(PSTORE)||"{}")||{};
   }catch(e){}
+  parts.forEach(p=>{ if(!p.id) p.id=uid(); delete p.code; });
 }
 
+/* riduce la foto (max 640 px) e la converte in JPEG: leggera da salvare e da mettere nel PDF */
+function readPhoto(file){
+  return new Promise((res,rej)=>{
+    const fr=new FileReader();
+    fr.onload=()=>{
+      const im=new Image();
+      im.onload=()=>{
+        const M=640, s=Math.min(1,M/Math.max(im.width,im.height));
+        const c=document.createElement("canvas"); c.width=Math.max(1,Math.round(im.width*s)); c.height=Math.max(1,Math.round(im.height*s));
+        const g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(im,0,0,c.width,c.height);
+        res({d:c.toDataURL("image/jpeg",0.8),w:c.width,h:c.height});
+      };
+      im.onerror=()=>rej(new Error("immagine non leggibile")); im.src=fr.result;
+    };
+    fr.onerror=()=>rej(fr.error); fr.readAsDataURL(file);
+  });
+}
+let photoTarget=null;
+["#photoInput","#camInput"].forEach(sel=>$(sel).addEventListener("change",async e=>{
+  const f=e.target.files[0]; e.target.value="";
+  if(!f||!photoTarget) return;
+  try{ photos[photoTarget.id]=await readPhoto(f); savePhotos(); renderParts(); }
+  catch(err){ $("#phwarn").textContent="Non riesco a leggere questa foto, prova con un'altra."; }
+}));
+
 function renderParts(){
-  const tb = $("#parts tbody"); tb.innerHTML = "";
+  const box=$("#parts"); box.innerHTML="";
   parts.forEach((p,i)=>{
-    const tr = document.createElement("tr");
-    tr.innerHTML = `<td class="sw"><i style="background:${color(i)}"></i></td>
-      <td><input type="text" value="${p.name.replace(/"/g,"&quot;")}" data-k="name"></td>
-      <td style="width:68px"><input type="number" min="0" value="${p.w}" data-k="w"></td>
-      <td style="width:68px"><input type="number" min="0" value="${p.h}" data-k="h"></td>
-      <td style="width:54px"><input type="number" min="1" value="${p.q}" data-k="q"></td>
-      <td style="width:42px;text-align:center"><input type="checkbox" ${p.rot?"checked":""} data-k="rot"></td>
-      <td><button class="x" title="Elimina">✕</button></td>`;
-    tr.querySelectorAll("input").forEach(inp=>{
+    const ph=photos[p.id];
+    const div=document.createElement("div"); div.className="prow";
+    div.innerHTML=`<div class="l1"><i class="sw" style="background:${color(i)}"></i>
+        <input class="nm" type="text" placeholder="Nome / codice del pezzo" data-k="name"></div>
+      <div class="l2">
+        <label class="f"><span>Largh. mm</span><input type="number" min="0" data-k="w"></label>
+        <label class="f"><span>Alt. mm</span><input type="number" min="0" data-k="h"></label>
+        <label class="f"><span>Q.tà</span><input type="number" min="1" data-k="q"></label>
+        <label class="chk" title="Può essere ruotato di 90°"><input type="checkbox" data-k="rot"> Ruota</label>
+        <button class="ph" title="${ph?"Scatta una nuova foto":"Scatta una foto"}">${ph?`<img src="${ph.d}" alt="">`:"📷"}</button>
+        <button class="gal rmph" style="color:inherit" title="Scegli dalla galleria / dai file">📁</button>
+        ${ph?'<button class="rmph" title="Togli la foto">✕ foto</button>':""}
+        <button class="x" title="Elimina il pezzo">✕</button></div>`;
+    div.querySelectorAll("input[data-k]").forEach(inp=>{
+      const k=inp.dataset.k;
+      if(k==="rot") inp.checked=!!p.rot; else inp.value=p[k]==null?"":p[k];
       inp.addEventListener("input",()=>{
-        const k = inp.dataset.k;
-        p[k] = k==="name" ? inp.value : k==="rot" ? inp.checked : parseFloat(inp.value)||0;
+        p[k]= k==="name" ? inp.value : k==="rot" ? inp.checked : parseFloat(inp.value)||0;
         save();
       });
     });
-    tr.querySelector("button").onclick = ()=>{ parts.splice(i,1); renderParts(); save(); };
-    tb.appendChild(tr);
+    div.querySelector(".ph").onclick=()=>{ photoTarget=p; $("#camInput").click(); };
+    div.querySelector(".gal").onclick=()=>{ photoTarget=p; $("#photoInput").click(); };
+    const rm=div.querySelector(".rmph:not(.gal)"); if(rm) rm.onclick=()=>{ delete photos[p.id]; savePhotos(); renderParts(); };
+    div.querySelector(".x").onclick=()=>{ parts.splice(i,1); delete photos[p.id]; savePhotos(); renderParts(); save(); };
+    box.appendChild(div);
   });
 }
 
@@ -371,7 +442,9 @@ function run(){
   const cfg={
     k:Math.max(0,parseFloat($("#kerf").value)||0), m:Math.max(0,parseFloat($("#margin").value)||0),
     stock:stock.filter(s=>s.w>0&&s.h>0).map(s=>({W:s.w,H:s.h,q:s.q>0?Math.floor(s.q):Infinity})),
-    guillotine:$("#cutmode").value==="g"
+    guillotine:$("#cutmode").value==="g",
+    // copia di nome / codice / foto / misure al momento del calcolo (servono per legenda e PDF)
+    info:parts.map(p=>({name:p.name||"",w:p.w,h:p.h,photo:photos[p.id]||null}))
   };
   const out=$("#out");
   if(!cfg.stock.length){ out.innerHTML='<div class="warn">Inserisci almeno un formato di lamiera valido.</div>'; return; }
@@ -426,9 +499,10 @@ function render(cfg,res,nItems){
   res.bins.forEach((b,bi)=>{
     let pa=0; b.items.forEach(({it})=>pa+=it.w*it.h);
     const sheetArea=b.sw*b.sh;
-    html+=`<div class="sheet"><div class="hd">Lamiera ${bi+1} — ${fmt(b.sw)}×${fmt(b.sh)} mm <span>${b.items.length} pezzi${b.cuts?" · "+b.cuts.length+" tagli":""} · resa ${(100*pa/sheetArea).toFixed(1)}% · scarto ${((sheetArea-pa)/1e6).toFixed(3)} m²</span></div>${sheetSVG(b,cfg,bi)}</div>`;
+    html+=`<div class="sheet"><div class="hd">Lamiera ${bi+1} — ${fmt(b.sw)}×${fmt(b.sh)} mm <span>${b.items.length} pezzi${b.cuts?" · "+b.cuts.length+" tagli":""} · resa ${(100*pa/sheetArea).toFixed(1)}% · scarto ${((sheetArea-pa)/1e6).toFixed(3)} m²</span></div><div class="sheetbody"><div class="svgwrap">${sheetSVG(b,cfg,bi)}</div>${legendHTML(b,cfg)}</div></div>`;
   });
   out.innerHTML=html;
+  out.querySelectorAll(".lg .th img").forEach(im=>im.addEventListener("click",()=>{ $("#lb img").src=im.src; $("#lb").style.display="flex"; }));
 }
 function lastBoxArea(res,cfg){
   const L=res.bins[res.bins.length-1]; let mx=0,my=0;
@@ -499,6 +573,22 @@ function cutsSVG(b){
   return s;
 }
 
+/* pezzi presenti su una lamiera, raggruppati per tipo: [{pid, n}] */
+function groupParts(b){
+  const m=new Map();
+  for(const {it} of b.items) m.set(it.pid,(m.get(it.pid)||0)+1);
+  return [...m].map(([pid,n])=>({pid,n}));
+}
+/* legenda accanto alla lamiera: foto (se c'è), codice, nome, misure, quantità su questa lamiera */
+function legendHTML(b,cfg){
+  return `<div class="legend">`+groupParts(b).map(({pid,n})=>{
+    const f=cfg.info[pid]||{name:"",w:0,h:0,photo:null};
+    const th=f.photo?`<img src="${f.photo.d}" alt="">`:`<span>nessuna foto</span>`;
+    return `<div class="lg"><div class="th" style="background:${f.photo?"#fff":color(pid)}">${th}</div>
+      <div class="tx"><b>${esc(f.name||"Pezzo "+(pid+1))}</b><br>${fmt(f.w)}×${fmt(f.h)} mm · <b>×${n}</b></div></div>`;
+  }).join("")+`</div>`;
+}
+
 function sheetSVG(b,cfg,bi){
   const W=b.sw,H=b.sh, sw=Math.max(W,H)/900;
   let s=`<svg viewBox="${-sw*2} ${-sw*2} ${W+sw*4} ${H+sw*4}" xmlns="http://www.w3.org/2000/svg" font-family="Arial,sans-serif">`;
@@ -552,9 +642,19 @@ function exportPDF(){
   const objs=[]; const add=s=>{objs.push(s);return objs.length;};
   const pdfStr=t=>String(t).replace(/[^\x20-\x7e\xa0-\xff]/g,"?").replace(/([\\()])/g,"\\$1");
   const n=res.bins.length, pageIds=[];
-  const addPage=(c,w,h)=>{
+  const addPage=(c,w,h,xo)=>{
     const cid=add(`<< /Length ${c.length} >>\nstream\n${c}endstream`);
-    pageIds.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w.toFixed(2)} ${h.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cid} 0 R >>`));
+    const xr=xo&&xo.length?` /XObject << ${xo.map(x=>`/${x.name} ${x.id} 0 R`).join(" ")} >>`:"";
+    pageIds.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w.toFixed(2)} ${h.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xr} >> /Contents ${cid} 0 R >>`));
+  };
+  // foto: JPEG incorporati così come sono (DCTDecode), una sola volta per tipo di pezzo
+  const imgs={};
+  const imgObj=pid=>{
+    if(imgs[pid]) return imgs[pid];
+    const ph=cfg0.info[pid]&&cfg0.info[pid].photo; if(!ph) return null;
+    const bin=atob(ph.d.split(",")[1]);
+    const id=add(`<< /Type /XObject /Subtype /Image /Width ${ph.w} /Height ${ph.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bin.length} >>\nstream\n${bin}\nendstream`);
+    return imgs[pid]={id,w:ph.w,h:ph.h,name:"Im"+(Object.keys(imgs).length+1)};
   };
   // oggetti: 1 catalogo, 2 pages, 3 font, 4 bold, poi (page, content) per ogni lamiera
   add("<< /Type /Catalog /Pages 2 0 R >>"); add("");
@@ -597,6 +697,31 @@ function exportPDF(){
       }
     }
     addPage(c,Wp,Hp);
+    { // legenda dei pezzi di questa lamiera: foto (se c'è), codice, nome, misure, quantità
+      const groups=groupParts(b), per=7;
+      for(let s=0;s<groups.length;s+=per){
+        let t=`0 g BT /F2 13 Tf 1 0 0 1 40 800 Tm (${pdfStr(`Lamiera ${bi+1}/${n} - ${fmt(cfg.W)} x ${fmt(cfg.H)} mm - pezzi`)}) Tj ET\n`;
+        const xo=[];
+        groups.slice(s,s+per).forEach(({pid,n:cnt},i)=>{
+          const inf=cfg0.info[pid]||{name:"",w:0,h:0}, top=772-i*104, S=90;
+          const im=imgObj(pid);
+          if(im){
+            xo.push({name:im.name,id:im.id});
+            const sc=Math.min(S/im.w,S/im.h), iw=im.w*sc, ih=im.h*sc;
+            t+=`q ${f(iw)} 0 0 ${f(ih)} ${f(40+(S-iw)/2)} ${f(top-S+(S-ih)/2)} cm /${im.name} Do Q\n`;
+            t+=`q 0.7 G 0.6 w 40 ${f(top-S)} ${S} ${S} re S Q\n`;
+          }else{
+            const [r,g,bl]=hsl2rgb(((pid*57+200)%360)/360,0.6,0.78);
+            t+=`q ${f(r)} ${f(g)} ${f(bl)} rg 0.7 G 0.6 w 40 ${f(top-S)} ${S} ${S} re B 0.3 g BT /F1 8 Tf 1 0 0 1 48 ${f(top-S/2-3)} Tm (nessuna foto) Tj ET Q\n`;
+          }
+          const title=inf.name||("Pezzo "+(pid+1));
+          t+=`0 g BT /F2 16 Tf 1 0 0 1 145 ${f(top-22)} Tm (${pdfStr(title)}) Tj ET\n`;
+          t+=`BT /F1 11 Tf 1 0 0 1 145 ${f(top-44)} Tm (Misure: ${fmt(inf.w)} x ${fmt(inf.h)} mm) Tj ET\n`;
+          t+=`BT /F2 11 Tf 1 0 0 1 145 ${f(top-62)} Tm (Quantita su questa lamiera: ${cnt}) Tj ET\n`;
+        });
+        addPage(t,595,842,xo);
+      }
+    }
     if(b.cuts){ // elenco testuale della sequenza, su pagine A4
       const lines=b.cuts.map(cutText), per=50;
       for(let s=0;s<lines.length;s+=per){
@@ -636,14 +761,14 @@ $("#importCsv").onclick=()=>{
     const c=l.split(/[;\t,]/).map(x=>x.trim());
     const w=parseFloat(c[1]), h=parseFloat(c[2]);
     if(!(w>0&&h>0)) continue; // salta intestazione / righe non valide
-    np.push({name:c[0]||"Pezzo",w,h,q:parseInt(c[3])||1,rot:c[4]===undefined?true:!/^(0|no|n|false)$/i.test(c[4])});
+    np.push({id:uid(),name:c[0]||"Pezzo",w,h,q:parseInt(c[3])||1,rot:c[4]===undefined||c[4]===""?true:!/^(0|no|n|false)$/i.test(c[4])});
   }
   if(np.length){ parts=np; renderParts(); save(); }
 };
 $("#exportCsv").onclick=()=>{
   $("#csv").value=parts.map(p=>[p.name,p.w,p.h,p.q,p.rot?1:0].join(";")).join("\n");
 };
-$("#addPart").onclick=()=>{ parts.push({name:"Pezzo "+(parts.length+1),w:500,h:300,q:1,rot:true}); renderParts(); save(); };
+$("#addPart").onclick=()=>{ parts.push({id:uid(),name:"Pezzo "+(parts.length+1),w:500,h:300,q:1,rot:true}); renderParts(); save(); };
 $("#run").onclick=run;
 ["kerf","margin","cutmode"].forEach(id=>$("#"+id).addEventListener("input",save));
 

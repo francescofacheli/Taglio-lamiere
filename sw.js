@@ -1,6 +1,6 @@
 ﻿// Service worker: l'app funziona offline dopo la prima apertura.
 // Per pubblicare una nuova versione cambia CACHE (es. v2): i telefoni si aggiornano da soli.
-const CACHE = "nesting-lamiere-v4";
+const CACHE = "nesting-lamiere-v8";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", e => {

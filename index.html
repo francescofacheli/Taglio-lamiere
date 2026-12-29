@@ -96,11 +96,15 @@
     <datalist id="dlMat"><option value="Acciaio"><option value="Acciaio inox"><option value="Alluminio"><option value="Rame"><option value="Ottone"><option value="Bronzo"><option value="Zinco"><option value="Titanio"><option value="Ferro"><option value="Corten"><option value="Acciaio zincato"></datalist>
     <datalist id="dlFin"><option value="Lucida"><option value="Satinata"><option value="Spazzolata"><option value="Antigraffio"><option value="Grezza"><option value="Goffrata"><option value="Verniciata"></datalist>
     <div id="stock"></div>
-    <div class="row" style="margin:6px 0 12px"><button id="addStock">+ Aggiungi formato</button></div>
+    <div class="row" style="margin:6px 0 12px"><button id="addStock">+ Aggiungi lamiera</button></div>
     <div class="hint" style="margin:-4px 0 12px">N° disponibili: 0 = illimitate. Materiale, spessore e finitura della lamiera sono facoltativi: lasciati vuoti vale “qualsiasi”. Pezzi con materiale, spessore o finitura diversi non finiscono mai sulla stessa lamiera. Il programma sceglie da solo quali formati usare, privilegiando il minor consumo di materiale.</div>
     <div class="grid">
       <div><label>Spazio tra pezzi / taglio (mm)</label><input id="kerf" type="number" value="5" min="0" step="0.5"></div>
       <div><label>Margine bordo lamiera (mm)</label><input id="margin" type="number" value="10" min="0" step="0.5"></div>
+      <div style="grid-column:1/-1;font-weight:600;font-size:12px;color:var(--mut);margin-top:4px">Cabaret — pieghe</div>
+      <div><label>Raggio interno di piega (mm)</label><input id="radius" type="number" value="2" min="0" step="0.1" placeholder="2"></div>
+      <div style="grid-column:1/-1">
+        <div class="hint" style="margin:0">Il raggio qui sopra è quello predefinito: in ogni cabaret puoi sceglierne uno diverso. La deduzione per piega a 90° si calcola da raggio e spessore. Sviluppo = misura esterna + 2 × alette − 2 × deduzione. Gli scarichi d'angolo restano dentro il rettangolo.</div></div>
       <div style="grid-column:1/-1"><label>Tipo di taglio</label>
         <select id="cutmode"><option value="g" selected>Cesoia / ghigliottina — solo tagli passanti da bordo a bordo</option><option value="f">Libero (CNC, laser, plasma)</option></select></div>
       <div><label>Tempo di ricerca</label>
@@ -121,7 +125,7 @@
     <div class="hint">La foto è facoltativa (📷 scatta con la fotocamera del telefono, 📁 sceglie dalla galleria): compare accanto alla lamiera e nel PDF, insieme al nome/codice del pezzo. I pezzi vengono ruotati di 90° in automatico quando serve per risparmiare materiale.</div>
     <details>
       <summary>Incolla / importa elenco (CSV)</summary>
-      <textarea id="csv" placeholder="nome;larghezza;lunghezza;quantità;ruota(1/0);materiale;spessore;finitura&#10;Pannello A;800;400;4;1;Acciaio inox;2;Satinata"></textarea>
+      <textarea id="csv" placeholder="una riga per pezzo, separata da ;&#10;nome;larghezza;lunghezza;quantità;ruota(1/0);materiale;spessore;finitura;alette cabaret mm (vuoto = piatto)"></textarea>
       <div class="row"><button id="importCsv">Importa (sostituisce elenco)</button><button id="exportCsv">Copia elenco attuale</button></div>
     </details>
   </div>
@@ -143,17 +147,13 @@ const EPS = 1e-6;
 const STORE = "nesting-lamiere-v1";
 
 /* ---------------- stato pezzi ---------------- */
-let parts = [
-  {name:"Pannello A", w:800, h:400, q:6, rot:true},
-  {name:"Pannello B", w:600, h:600, q:4, rot:true},
-  {name:"Fascia",     w:1200,h:200, q:5, rot:true},
-  {name:"Staffa",     w:300, h:150, q:12,rot:true},
-];
-let stock = [{w:3000,h:1500,q:0}];
+let parts = [];
+let stock = [];
 let last = null;
 
 function renderStock(){
   const box=$("#stock"); box.innerHTML="";
+  if(!stock.length) box.innerHTML='<div class="hint">Nessuna lamiera. Premi “+ Aggiungi lamiera”.</div>';
   stock.forEach((s,i)=>{
     const div=document.createElement("div"); div.className="prow";
     div.innerHTML=`<div class="num">${i+1}.</div><div class="l2">
@@ -166,14 +166,14 @@ function renderStock(){
         <label class="f" style="flex:.8"><span>Spess. mm</span><input type="number" min="0" step="0.1" placeholder="qualsiasi" data-k="th"></label>
         <label class="f" style="flex:1.2"><span>Finitura</span><input type="text" list="dlFin" placeholder="qualsiasi" data-k="fin"></label></div>`;
     div.querySelectorAll("input").forEach(inp=>{
-      const k=inp.dataset.k; inp.value=s[k]?s[k]:(k==="q"||k==="w"||k==="h"?(s[k]||0):"");
+      const k=inp.dataset.k; inp.value=s[k]?s[k]:(k==="q"?0:"");
       inp.addEventListener("input",()=>{ s[k]=(k==="mat"||k==="fin")?inp.value:parseFloat(inp.value)||0; save(); });
     });
     div.querySelector(".x").onclick=()=>{ stock.splice(i,1); renderStock(); save(); };
     box.appendChild(div);
   });
 }
-$("#addStock").onclick=()=>{ stock.push({w:2000,h:1000,q:0,mat:"",th:0,fin:""}); renderStock(); save(); };
+$("#addStock").onclick=()=>{ stock.push({w:0,h:0,q:0,mat:"",th:0,fin:""}); renderStock(); save(); };
 
 function color(i){ return `hsl(${(i*57+200)%360} 60% 78%)`; }
 /* le foto stanno in una chiave a parte (sono più pesanti): { idPezzo: {d:dataURL, w, h} } */
@@ -181,7 +181,7 @@ const PSTORE = "nesting-lamiere-photos-v1";
 let photos = {};
 const uid = () => Math.random().toString(36).slice(2,10);
 function save(){
-  try{ localStorage.setItem(STORE, JSON.stringify({parts, stock,kerf:$("#kerf").value, margin:$("#margin").value, cutmode:$("#cutmode").value})); }catch(e){}
+  try{ localStorage.setItem(STORE, JSON.stringify({parts, stock,kerf:$("#kerf").value, margin:$("#margin").value, radius:$("#radius").value, cutmode:$("#cutmode").value})); }catch(e){}
 }
 function savePhotos(){
   try{ localStorage.setItem(PSTORE, JSON.stringify(photos)); $("#phwarn").textContent=""; }
@@ -191,10 +191,13 @@ function load(){
   try{
     const d = JSON.parse(localStorage.getItem(STORE)||"null");
     if(d){
-      parts = d.parts; if(Array.isArray(d.stock)&&d.stock.length) stock=d.stock; ["kerf","margin"].forEach(k=>{ if(d[k]!=null) $("#"+k).value=d[k]; }); if(d.cutmode) $("#cutmode").value=d.cutmode;
+      parts = d.parts; if(Array.isArray(d.stock)&&d.stock.length) stock=d.stock; ["kerf","margin","radius"].forEach(k=>{ if(d[k]!=null) $("#"+k).value=d[k]; }); if(d.cutmode) $("#cutmode").value=d.cutmode;
     }
     photos = JSON.parse(localStorage.getItem(PSTORE)||"{}")||{};
   }catch(e){}
+  // i dati di esempio delle versioni precedenti non servono più: se sono rimasti salvati, si eliminano
+  if(parts.length===4&&parts[0].name==="Pannello A"&&parts[1].name==="Pannello B"&&parts[2].name==="Fascia"&&parts[3].name==="Staffa") parts=[];
+  if(stock.length===1&&stock[0].w===3000&&stock[0].h===1500&&!stock[0].q&&!stock[0].mat&&!stock[0].th) stock=[];
   parts.forEach(p=>{ if(!p.id) p.id=uid(); delete p.code; if(p.mat==null) p.mat=""; if(p.fin==null) p.fin=""; if(p.th==null) p.th=0; });
 }
 
@@ -223,8 +226,20 @@ let photoTarget=null;
   catch(err){ $("#phwarn").textContent="Non riesco a leggere questa foto, prova con un'altra."; }
 }));
 
+/* pezzo piatto da tagliare: per i cabaret è lo sviluppo (misure esterne + 2 alette − 2 deduzioni di piega) */
+function devDims(p){
+  const fl=+p.fl||0;
+  if(!(p.kind==="tray"&&fl>0)) return {w:+p.w||0, h:+p.h||0, fold:0};
+  const T=+p.th||0, K=0.33;
+  const Rdef=parseFloat($("#radius").value);
+  const R=(+p.r>0)?+p.r:(Rdef>=0?Rdef:2);   // raggio scelto per il pezzo, poi quello predefinito (2 mm)
+  let D=0, src="";
+  if(T>0){ D=Math.max(0,2*(R+T)-(Math.PI/2)*(R+K*T)); src="calcolata"; }   // deduzione per piega a 90° (misure esterne)
+  return {w:p.w+2*fl-2*D, h:p.h+2*fl-2*D, fold:Math.max(0,fl-D/2), D, R, src};
+}
 function renderParts(){
   const box=$("#parts"); box.innerHTML="";
+  if(!parts.length) box.innerHTML='<div class="hint">Nessun pezzo. Premi “+ Aggiungi pezzo”.</div>';
   parts.forEach((p,i)=>{
     const ph=photos[p.id];
     const div=document.createElement("div"); div.className="prow";
@@ -239,17 +254,25 @@ function renderParts(){
         ${ph?'<button class="rmph" title="Togli la foto">✕ foto</button>':""}
         <button class="x" title="Elimina il pezzo">✕</button></div>
       <div class="l2" style="margin-top:6px">
-        <label class="f" style="flex:1.4"><span>Materiale</span><input type="text" list="dlMat" placeholder="es. Acciaio inox" data-k="mat"></label>
+        <label class="f" style="flex:1.4"><span>Materiale</span><input type="text" list="dlMat" placeholder="scegli o scrivi" data-k="mat"></label>
         <label class="f" style="flex:.8"><span>Spess. mm</span><input type="number" min="0" step="0.1" data-k="th"></label>
-        <label class="f" style="flex:1.2"><span>Finitura</span><input type="text" list="dlFin" placeholder="es. Satinata" data-k="fin"></label></div>`;
-    div.querySelectorAll("input[data-k]").forEach(inp=>{
+        <label class="f" style="flex:1.2"><span>Finitura</span><input type="text" list="dlFin" placeholder="scegli o scrivi" data-k="fin"></label></div>
+      <div class="l2" style="margin-top:6px">
+        <label class="f" style="flex:1.6"><span>Tipo di pezzo</span><select data-k="kind"><option value="flat">Piatto (incollato)</option><option value="tray">Cabaret (con alette da fissare)</option></select></label>
+        ${p.kind==="tray"?`<label class="f" style="flex:.8"><span>Alette mm</span><input type="number" min="0" step="0.5" data-k="fl"></label>
+        <label class="f" style="flex:.9"><span>Raggio piega mm</span><input type="number" min="0" step="0.1" data-k="r" placeholder="${$("#radius").value!==""?esc($("#radius").value):"2"}"></label>`:""}</div>
+      ${p.kind==="tray"?'<div class="hint devtxt" style="margin:6px 0 0"></div>':""}`;
+    const upd=()=>{ const t=div.querySelector(".devtxt"); if(!t) return; const d=devDims(p); t.innerHTML=d.w>0&&d.h>0?`Pezzo piatto da tagliare (sviluppo): <b>${fmt(d.w)} × ${fmt(d.h)} mm</b> — pieghe a ${fmt(Math.round(d.fold*100)/100)} mm dal bordo<br>`+(d.src==="calcolata"?`Deduzione per piega ${fmt(Math.round(d.D*100)/100)} mm (raggio ${fmt(d.R)} mm, spessore ${fmt(+p.th)} mm)`:d.src==="manuale"?`Deduzione per piega ${fmt(d.D)} mm (manuale)`:`<span style="color:#b33">Manca lo spessore: senza spessore non posso calcolare la deduzione di piega (sviluppo senza deduzione).</span>`):"Inserisci misure e alette."; };
+    div.querySelectorAll("input[data-k],select[data-k]").forEach(inp=>{
       const k=inp.dataset.k;
-      if(k==="rot") inp.checked=!!p.rot; else inp.value=p[k]==null?"":p[k];
-      inp.addEventListener("input",()=>{
-        p[k]= (k==="name"||k==="mat"||k==="fin") ? inp.value : k==="rot" ? inp.checked : parseFloat(inp.value)||0;
-        save();
+      if(k==="kind") inp.value=p.kind==="tray"?"tray":"flat";
+      else if(k==="rot") inp.checked=!!p.rot; else inp.value=(p[k]==null||((k==="w"||k==="h"||k==="th"||k==="fl"||k==="r")&&!p[k]))?"":p[k];
+      inp.addEventListener(k==="kind"?"change":"input",()=>{
+        p[k]= (k==="name"||k==="mat"||k==="fin"||k==="kind") ? inp.value : k==="rot" ? inp.checked : parseFloat(inp.value)||0;
+        save(); if(k==="kind") renderParts(); else upd();
       });
     });
+    upd();
     div.querySelector(".ph").onclick=()=>{ photoTarget=p; $("#camInput").click(); };
     div.querySelector(".gal").onclick=()=>{ photoTarget=p; $("#photoInput").click(); };
     const rm=div.querySelector(".rmph:not(.gal)"); if(rm) rm.onclick=()=>{ delete photos[p.id]; savePhotos(); renderParts(); };
@@ -458,15 +481,18 @@ function run(){
     stock:stock.filter(s=>s.w>0&&s.h>0).map(s=>({W:s.w,H:s.h,q:s.q>0?Math.floor(s.q):Infinity,mat:norm(s.mat),th:+s.th||0,fin:norm(s.fin)})),
     guillotine:$("#cutmode").value==="g",
     // copia di nome / foto / misure / materiale al momento del calcolo (servono per legenda e PDF)
-    info:parts.map(p=>({name:p.name||"",w:p.w,h:p.h,photo:photos[p.id]||null,attr:attrLabel(p)}))
+    info:parts.map(p=>{ const dv=devDims(p), tray=p.kind==="tray"&&+p.fl>0;
+      return {name:p.name||"",w:p.w,h:p.h,photo:photos[p.id]||null,attr:attrLabel(p),
+        tray:tray?`Cabaret, alette ${fmt(+p.fl)} mm`+(dv.src?`, raggio ${fmt(dv.R)} mm`:"")+` · sviluppo ${fmt(Math.round(dv.w*100)/100)}×${fmt(Math.round(dv.h*100)/100)} mm`:""}; })
   };
   const out=$("#out");
   if(!cfg.stock.length){ out.innerHTML='<div class="warn">Inserisci almeno un formato di lamiera valido.</div>'; return; }
   const items=[]; let total=0;
   parts.forEach((p,i)=>{
     if(!(p.w>0&&p.h>0&&p.q>0)) return;
+    const dv=devDims(p); if(!(dv.w>0&&dv.h>0)) return;
     total+=p.q; if(total>3000) return;
-    for(let n=0;n<p.q;n++) items.push({pid:i,name:p.name||("Pezzo "+(i+1)),w:p.w,h:p.h,rot:true,gk:norm(p.mat)+"|"+(+p.th||0)+"|"+norm(p.fin)});
+    for(let n=0;n<p.q;n++) items.push({pid:i,name:p.name||("Pezzo "+(i+1)),w:dv.w,h:dv.h,fold:dv.fold,rot:true,gk:norm(p.mat)+"|"+(+p.th||0)+"|"+norm(p.fin)});
   });
   if(!items.length){ out.innerHTML='<div class="warn">Nessun pezzo valido nell\'elenco.</div>'; return; }
   const token=++runToken; stopReq=false;
@@ -627,7 +653,7 @@ function legendHTML(b,cfg){
     const f=cfg.info[pid]||{name:"",w:0,h:0,photo:null};
     const th=f.photo?`<img src="${f.photo.d}" alt="">`:`<span>nessuna foto</span>`;
     return `<div class="lg"><div class="th" style="background:${f.photo?"#fff":color(pid)}">${th}</div>
-      <div class="tx"><b>${esc(f.name||"Pezzo "+(pid+1))}</b><br>${fmt(f.w)}×${fmt(f.h)} mm · <b>×${n}</b>${f.attr?`<br><span style="color:#6b7385">${esc(f.attr)}</span>`:""}</div></div>`;
+      <div class="tx"><b>${esc(f.name||"Pezzo "+(pid+1))}</b><br>${fmt(f.w)}×${fmt(f.h)} mm · <b>×${n}</b>${f.tray?`<br><span style="color:#1a56db">${esc(f.tray)}</span>`:""}${f.attr?`<br><span style="color:#6b7385">${esc(f.attr)}</span>`:""}</div></div>`;
   }).join("")+`</div>`;
 }
 
@@ -638,6 +664,8 @@ function sheetSVG(b,cfg,bi){
   if(cfg.m>0) s+=`<rect x="${cfg.m}" y="${cfg.m}" width="${W-2*cfg.m}" height="${H-2*cfg.m}" fill="none" stroke="#bbb" stroke-width="${sw}" stroke-dasharray="${sw*6} ${sw*4}"/>`;
   for(const p of pieceRects(b,cfg)){
     s+=`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="${color(p.it.pid)}" stroke="#222" stroke-width="${sw}"/>`;
+    const fo=p.it.fold||0; // cabaret: linee di piega
+    if(fo>0&&p.w>2*fo&&p.h>2*fo) s+=`<rect x="${p.x+fo}" y="${p.y+fo}" width="${p.w-2*fo}" height="${p.h-2*fo}" fill="none" stroke="#1a56db" stroke-width="${sw}" stroke-dasharray="${sw*5} ${sw*3}"/>`;
     const short=Math.min(p.w,p.h), long=Math.max(p.w,p.h);
     const label=p.it.name, dim=`${fmt(p.w)}×${fmt(p.h)}`+(p.rot?" ↻":"");
     let fs=Math.min(short*0.2, long/Math.max(label.length,dim.length)*1.5);
@@ -692,7 +720,10 @@ function exportDXF(){
   res.bins.forEach((b,bi)=>{
     const cfg={...cfg0,W:b.sw,H:b.sh}, ox=X; X+=b.sw+gap;
     rect(ox,0,cfg.W,cfg.H,"LAMIERA");
-    for(const p of pieceRects(b,cfg)) rect(ox+p.x, cfg.H-p.y-p.h, p.w, p.h, "PEZZI"); // asse Y verso l'alto
+    for(const p of pieceRects(b,cfg)){ // asse Y verso l'alto
+      rect(ox+p.x, cfg.H-p.y-p.h, p.w, p.h, "PEZZI");
+      const fo=p.it.fold||0; if(fo>0&&p.w>2*fo&&p.h>2*fo) rect(ox+p.x+fo, cfg.H-p.y-p.h+fo, p.w-2*fo, p.h-2*fo, "PIEGHE");
+    }
   });
   d+="0\nENDSEC\n0\nEOF\n";
   download("nesting.dxf",d,"application/dxf");
@@ -737,6 +768,8 @@ function exportPDF(){
       const hue=(p.it.pid*57+200)%360; // hsl(h,60%,78%) -> rgb
       const [r,g,bl]=hsl2rgb(hue/360,0.6,0.78);
       c+=`${f(r)} ${f(g)} ${f(bl)} rg 0 0 0 RG 0.6 w ${f(x)} ${f(y)} ${f(w)} ${f(h)} re B\n`;
+      const fo=(p.it.fold||0)*K; // cabaret: linee di piega tratteggiate
+      if(fo>0&&w>2*fo&&h>2*fo) c+=`q [4 3] 0 d 0.1 0.3 0.9 RG 0.6 w ${f(x+fo)} ${f(y+fo)} ${f(w-2*fo)} ${f(h-2*fo)} re S Q\n`;
       const label=pdfStr(p.it.name), dim=`${fmt(p.w)} x ${fmt(p.h)}`+(p.rot?" (R)":"");
       const short=Math.min(w,h), long=Math.max(w,h);
       const fs=Math.min(short*0.22, long/Math.max(label.length,dim.length)*1.7, 40);
@@ -785,6 +818,7 @@ function exportPDF(){
           t+=`BT /F1 11 Tf 1 0 0 1 145 ${f(top-44)} Tm (Misure: ${fmt(inf.w)} x ${fmt(inf.h)} mm) Tj ET\n`;
           t+=`BT /F2 11 Tf 1 0 0 1 145 ${f(top-62)} Tm (Quantita su questa lamiera: ${cnt}) Tj ET\n`;
           if(inf.attr) t+=`BT /F1 10 Tf 1 0 0 1 145 ${f(top-80)} Tm (${pdfStr(inf.attr)}) Tj ET\n`;
+          if(inf.tray) t+=`BT /F2 10 Tf 0.1 0.3 0.9 rg 1 0 0 1 145 ${f(top-96)} Tm (${pdfStr(inf.tray)}) Tj ET 0 g\n`;
         });
         addPage(t,595,842,xo);
       }
@@ -813,9 +847,9 @@ function hsl2rgb(h,s,l){
 }
 function exportCutList(){
   if(!last) return; const {cfg,res}=last;
-  let c="lamiera;formato;materiale/spessore/finitura;pezzo;x;y;larghezza;lunghezza;ruotato\n";
+  let c="lamiera;formato;materiale/spessore/finitura;pezzo;x;y;larghezza;lunghezza;ruotato;tipo\n";
   res.bins.forEach((b,bi)=>pieceRects(b,cfg).forEach(p=>{
-    c+=`${bi+1};${fmt(b.sw)}x${fmt(b.sh)};${b.grp||""};${p.it.name};${fmt(p.x)};${fmt(p.y)};${fmt(p.w)};${fmt(p.h)};${p.rot?"si":"no"}\n`;
+    c+=`${bi+1};${fmt(b.sw)}x${fmt(b.sh)};${b.grp||""};${p.it.name};${fmt(p.x)};${fmt(p.y)};${fmt(p.w)};${fmt(p.h)};${p.rot?"si":"no"};${p.it.fold>0?"cabaret (sviluppo)":"piatto"}\n`;
   }));
   download("elenco-taglio.csv",c,"text/csv");
 }
@@ -828,16 +862,17 @@ $("#importCsv").onclick=()=>{
     const c=l.split(/[;\t,]/).map(x=>x.trim());
     const w=parseFloat(c[1]), h=parseFloat(c[2]);
     if(!(w>0&&h>0)) continue; // salta intestazione / righe non valide
-    np.push({id:uid(),name:c[0]||"Pezzo",w,h,q:parseInt(c[3])||1,rot:c[4]===undefined||c[4]===""?true:!/^(0|no|n|false)$/i.test(c[4]),mat:c[5]||"",th:parseFloat(c[6])||0,fin:c[7]||""});
+    np.push({id:uid(),name:c[0]||"Pezzo",w,h,q:parseInt(c[3])||1,rot:c[4]===undefined||c[4]===""?true:!/^(0|no|n|false)$/i.test(c[4]),mat:c[5]||"",th:parseFloat(c[6])||0,fin:c[7]||"",fl:parseFloat(c[8])||0,kind:(parseFloat(c[8])>0)?"tray":"flat"});
   }
   if(np.length){ parts=np; renderParts(); save(); }
 };
 $("#exportCsv").onclick=()=>{
-  $("#csv").value=parts.map(p=>[p.name,p.w,p.h,p.q,p.rot?1:0,p.mat||"",p.th||"",p.fin||""].join(";")).join("\n");
+  $("#csv").value=parts.map(p=>[p.name,p.w,p.h,p.q,p.rot?1:0,p.mat||"",p.th||"",p.fin||"",p.kind==="tray"?(p.fl||""):""].join(";")).join("\n");
 };
-$("#addPart").onclick=()=>{ parts.push({id:uid(),name:"Pezzo "+(parts.length+1),w:500,h:300,q:1,rot:true,mat:"",th:0,fin:""}); renderParts(); save(); };
+$("#addPart").onclick=()=>{ parts.push({id:uid(),name:"",w:0,h:0,q:1,rot:true,mat:"",th:0,fin:""}); renderParts(); save(); };
 $("#run").onclick=run;
-["kerf","margin","cutmode"].forEach(id=>$("#"+id).addEventListener("input",save));
+["kerf","margin","radius","cutmode"].forEach(id=>$("#"+id).addEventListener("input",save));
+["radius"].forEach(id=>$("#"+id).addEventListener("input",()=>renderParts()));
 
 load(); renderParts(); renderStock();
 

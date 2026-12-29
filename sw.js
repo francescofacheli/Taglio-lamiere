@@ -1,0 +1,25 @@
+// Service worker: l'app funziona offline dopo la prima apertura.
+// Per pubblicare una nuova versione cambia CACHE (es. v2): i telefoni si aggiornano da soli.
+const CACHE = "nesting-lamiere-v1";
+const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
+
+self.addEventListener("install", e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", e => {
+  e.waitUntil(
+    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+// prima la rete (così trovi sempre l'ultima versione), se manca la rete si usa la copia salvata
+self.addEventListener("fetch", e => {
+  if (e.request.method !== "GET") return;
+  e.respondWith(
+    fetch(e.request).then(r => {
+      const copy = r.clone();
+      caches.open(CACHE).then(c => c.put(e.request, copy));
+      return r;
+    }).catch(() => caches.match(e.request).then(m => m || caches.match("./index.html")))
+  );
+});

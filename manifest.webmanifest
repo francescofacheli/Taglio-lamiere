@@ -1,0 +1,16 @@
+{
+  "name": "Nesting Lamiere",
+  "short_name": "Nesting",
+  "description": "Disposizione automatica dei pezzi su lamiera, con sequenza dei tagli a cesoia, PDF e DXF.",
+  "lang": "it",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1d2330",
+  "theme_color": "#1d2330",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

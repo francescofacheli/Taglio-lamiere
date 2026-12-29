@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nesting Lamiere</title>
+<meta name="theme-color" content="#1d2330">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nesting">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root{--bg:#f4f5f7;--card:#fff;--ink:#1d2330;--mut:#6b7385;--line:#dde1e8;--acc:#1f5fd6;--acc2:#e8f0ff}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.4 system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:#1d2330;color:#fff;padding:12px 20px;display:flex;align-items:baseline;gap:14px}
+  header h1{margin:0;font-size:18px}
+  header span{color:#aab3c5;font-size:13px}
+  main{display:grid;grid-template-columns:420px 1fr;gap:16px;padding:16px;align-items:start}
+  @media(max-width:980px){main{grid-template-columns:1fr}}
+  header{padding-top:max(12px,env(safe-area-inset-top))}
+  @media(max-width:600px){
+    main{padding:10px}
+    .card{padding:11px}
+    input[type=number],input[type=text],select,textarea{font-size:16px} /* evita lo zoom automatico su iPhone */
+    #parts td[style*="68px"]{width:56px!important} #parts td[style*="54px"]{width:46px!important} #parts td[style*="42px"]{width:34px!important}
+    button{padding:9px 12px}
+    header span{display:none}
+  }
+  .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:16px}
+  .card h2{margin:0 0 10px;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  label{display:block;font-size:12px;color:var(--mut);margin-bottom:3px}
+  input[type=number],input[type=text],select,textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:5px;font:inherit;background:#fff}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:11px;color:var(--mut);text-align:left;font-weight:600;padding:0 4px 4px}
+  td{padding:2px 3px}
+  td input[type=number]{padding:5px 4px}
+  td.sw{width:14px}
+  .sw i{display:block;width:12px;height:12px;border-radius:3px}
+  button{font:inherit;padding:7px 12px;border:1px solid var(--line);background:#fff;border-radius:5px;cursor:pointer}
+  button:hover{background:#f0f2f6}
+  button.primary{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
+  button.primary:hover{background:#1850b5}
+  button.x{padding:3px 8px;color:#b33}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .stat{background:var(--acc2);border-radius:6px;padding:8px 12px}
+  .stat b{display:block;font-size:18px}
+  .stat small{color:var(--mut)}
+  .warn{background:#fff1f0;border:1px solid #f3b5b0;color:#9b2a20;padding:8px 12px;border-radius:6px;margin-bottom:10px}
+  .sheet{margin-bottom:18px}
+  .sheet .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;font-weight:600}
+  .sheet .hd span{font-weight:400;color:var(--mut)}
+  .sheet svg{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:4px;display:block}
+  .hint{font-size:12px;color:var(--mut);margin-top:6px}
+  details summary{cursor:pointer;color:var(--acc);font-size:13px;margin-top:10px}
+  textarea{height:110px;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+  @media print{header,#left,.noprint{display:none!important}main{display:block;padding:0}.card{border:0}.sheet{page-break-after:always}}
+</style>
+</head>
+<body>
+<header><h1>Nesting Lamiere</h1><span>disposizione automatica di pezzi rettangolari su lamiera (mm)</span></header>
+<main>
+<div id="left">
+  <div class="card">
+    <h2>Lamiere disponibili</h2>
+    <table id="stock">
+      <thead><tr><th>Larghezza (mm)</th><th>Altezza (mm)</th><th title="0 = quante ne servono">N° disponibili</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="row" style="margin:6px 0 12px"><button id="addStock">+ Aggiungi formato</button></div>
+    <div class="hint" style="margin:-4px 0 12px">N° disponibili: 0 = illimitate. Il programma sceglie da solo quali formati usare, privilegiando il minor consumo di materiale.</div>
+    <div class="grid">
+      <div><label>Spazio tra pezzi / taglio (mm)</label><input id="kerf" type="number" value="5" min="0" step="0.5"></div>
+      <div><label>Margine bordo lamiera (mm)</label><input id="margin" type="number" value="10" min="0" step="0.5"></div>
+      <div style="grid-column:1/-1"><label>Tipo di taglio</label>
+        <select id="cutmode"><option value="g" selected>Cesoia / ghigliottina — solo tagli passanti da bordo a bordo</option><option value="f">Libero (CNC, laser, plasma)</option></select></div>
+      <div><label>Tempo di ricerca</label>
+        <select id="effort"><option value="1500">Veloce (1,5 s)</option><option value="5000">Normale (5 s)</option><option value="15000" selected>Accurato (15 s)</option><option value="45000">Massima resa (45 s)</option></select></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Pezzi</h2>
+    <table id="parts">
+      <thead><tr><th></th><th>Nome</th><th>Largh.</th><th>Alt.</th><th>Q.tà</th><th title="Può essere ruotato di 90°">Ruota</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="row">
+      <button id="addPart">+ Aggiungi pezzo</button>
+      <button class="primary" id="run">Calcola disposizione</button>
+    </div>
+    <div class="hint">Togli la spunta “Ruota” per i pezzi con venatura / finitura direzionale: restano nell'orientamento inserito (larghezza lungo X della lamiera).</div>
+    <details>
+      <summary>Incolla / importa elenco (CSV)</summary>
+      <textarea id="csv" placeholder="nome;larghezza;altezza;quantità;ruota(1/0)&#10;Pannello A;800;400;4;1"></textarea>
+      <div class="row"><button id="importCsv">Importa (sostituisce elenco)</button><button id="exportCsv">Copia elenco attuale</button></div>
+    </details>
+  </div>
+</div>
+
+<div id="right">
+  <div class="card">
+    <h2>Risultato</h2>
+    <div id="out"><div class="hint">Inserisci i pezzi e premi “Calcola disposizione”.</div></div>
+  </div>
+</div>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const EPS = 1e-6;
+const STORE = "nesting-lamiere-v1";
+
+/* ---------------- stato pezzi ---------------- */
+let parts = [
+  {name:"Pannello A", w:800, h:400, q:6, rot:true},
+  {name:"Pannello B", w:600, h:600, q:4, rot:true},
+  {name:"Fascia",     w:1200,h:200, q:5, rot:true},
+  {name:"Staffa",     w:300, h:150, q:12,rot:true},
+];
+let stock = [{w:3000,h:1500,q:0}];
+let last = null;
+
+function renderStock(){
+  const tb=$("#stock tbody"); tb.innerHTML="";
+  stock.forEach((s,i)=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td><input type="number" min="1" value="${s.w}" data-k="w"></td>
+      <td><input type="number" min="1" value="${s.h}" data-k="h"></td>
+      <td><input type="number" min="0" value="${s.q}" data-k="q"></td>
+      <td><button class="x" title="Elimina">✕</button></td>`;
+    tr.querySelectorAll("input").forEach(inp=>inp.addEventListener("input",()=>{ s[inp.dataset.k]=parseFloat(inp.value)||0; save(); }));
+    tr.querySelector("button").onclick=()=>{ stock.splice(i,1); renderStock(); save(); };
+    tb.appendChild(tr);
+  });
+}
+$("#addStock").onclick=()=>{ stock.push({w:2000,h:1000,q:0}); renderStock(); save(); };
+
+function color(i){ return `hsl(${(i*57+200)%360} 60% 78%)`; }
+function save(){
+  try{ localStorage.setItem(STORE, JSON.stringify({parts, stock,kerf:$("#kerf").value, margin:$("#margin").value, cutmode:$("#cutmode").value})); }catch(e){}
+}
+function load(){
+  try{
+    const d = JSON.parse(localStorage.getItem(STORE)||"null"); if(!d) return;
+    parts = d.parts; if(Array.isArray(d.stock)&&d.stock.length) stock=d.stock; ["kerf","margin"].forEach(k=>{ if(d[k]!=null) $("#"+k).value=d[k]; }); if(d.cutmode) $("#cutmode").value=d.cutmode;
+  }catch(e){}
+}
+
+function renderParts(){
+  const tb = $("#parts tbody"); tb.innerHTML = "";
+  parts.forEach((p,i)=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td class="sw"><i style="background:${color(i)}"></i></td>
+      <td><input type="text" value="${p.name.replace(/"/g,"&quot;")}" data-k="name"></td>
+      <td style="width:68px"><input type="number" min="0" value="${p.w}" data-k="w"></td>
+      <td style="width:68px"><input type="number" min="0" value="${p.h}" data-k="h"></td>
+      <td style="width:54px"><input type="number" min="1" value="${p.q}" data-k="q"></td>
+      <td style="width:42px;text-align:center"><input type="checkbox" ${p.rot?"checked":""} data-k="rot"></td>
+      <td><button class="x" title="Elimina">✕</button></td>`;
+    tr.querySelectorAll("input").forEach(inp=>{
+      inp.addEventListener("input",()=>{
+        const k = inp.dataset.k;
+        p[k] = k==="name" ? inp.value : k==="rot" ? inp.checked : parseFloat(inp.value)||0;
+        save();
+      });
+    });
+    tr.querySelector("button").onclick = ()=>{ parts.splice(i,1); renderParts(); save(); };
+    tb.appendChild(tr);
+  });
+}
+
+/* ---------------- MaxRects ---------------- */
+class Bin{
+  constructor(W,H){ this.W=W; this.H=H; this.free=[{x:0,y:0,w:W,h:H}]; this.items=[]; }
+  // trova la miglior posizione per un rettangolo (w,h) già comprensivo di spazio taglio
+  find(w,h,canRot,heur){
+    let best=null;
+    const tryO=(ww,hh,rot)=>{
+      for(const f of this.free){
+        if(ww>f.w+EPS||hh>f.h+EPS) continue;
+        const lw=f.w-ww, lh=f.h-hh; let s1,s2;
+        switch(heur){
+          case 0: s1=Math.min(lw,lh); s2=Math.max(lw,lh); break;          // best short side
+          case 1: s1=Math.max(lw,lh); s2=Math.min(lw,lh); break;          // best long side
+          case 2: s1=f.w*f.h-ww*hh;   s2=Math.min(lw,lh); break;          // best area
+          default:s1=f.y+hh;          s2=f.x;                              // bottom-left
+        }
+        if(!best||s1<best.s1-EPS||(Math.abs(s1-best.s1)<=EPS&&s2<best.s2-EPS))
+          best={x:f.x,y:f.y,w:ww,h:hh,rot,s1,s2,f};
+      }
+    };
+    tryO(w,h,false);
+    if(canRot && Math.abs(w-h)>EPS) tryO(h,w,true);
+    return best;
+  }
+  place(r){
+    const nf=[];
+    for(const f of this.free){
+      if(r.x>=f.x+f.w-EPS||r.x+r.w<=f.x+EPS||r.y>=f.y+f.h-EPS||r.y+r.h<=f.y+EPS){ nf.push(f); continue; }
+      if(r.x>f.x+EPS) nf.push({x:f.x,y:f.y,w:r.x-f.x,h:f.h});
+      if(r.x+r.w<f.x+f.w-EPS) nf.push({x:r.x+r.w,y:f.y,w:f.x+f.w-(r.x+r.w),h:f.h});
+      if(r.y>f.y+EPS) nf.push({x:f.x,y:f.y,w:f.w,h:r.y-f.y});
+      if(r.y+r.h<f.y+f.h-EPS) nf.push({x:f.x,y:r.y+r.h,w:f.w,h:f.y+f.h-(r.y+r.h)});
+    }
+    // elimina rettangoli liberi contenuti in altri
+    const out=[];
+    for(let i=0;i<nf.length;i++){
+      let inside=false; const a=nf[i];
+      for(let j=0;j<nf.length&&!inside;j++){
+        if(i===j) continue; const b=nf[j];
+        if(a.x>=b.x-EPS&&a.y>=b.y-EPS&&a.x+a.w<=b.x+b.w+EPS&&a.y+a.h<=b.y+b.h+EPS){
+          // a contenuto in b; in caso di uguali tieni il primo
+          if(Math.abs(a.w-b.w)<EPS&&Math.abs(a.h-b.h)<EPS&&Math.abs(a.x-b.x)<EPS&&Math.abs(a.y-b.y)<EPS) inside = j<i;
+          else inside=true;
+        }
+      }
+      if(!inside) out.push(a);
+    }
+    this.free=out;
+  }
+}
+
+/* Ghigliottina: ogni pezzo va nell'angolo di un rettangolo libero e il rimanente viene
+   diviso con UN taglio passante da bordo a bordo del rettangolo (come alle cesoie).
+   Le aree libere restano così sempre rettangoli separati: nessun taglio si ferma a metà. */
+class GBin extends Bin{
+  constructor(W,H,split){ super(W,H); this.split=split||0; }
+  place(r){
+    const f=r.f, lw=f.w-r.w, lh=f.h-r.h; let horiz;
+    switch(this.split){
+      case 0: horiz=lw<=lh; break;                 // taglio lungo l'asse del residuo più corto
+      case 1: horiz=lw>lh; break;                  // lungo l'asse più lungo
+      case 2: horiz=r.w*lh>lw*r.h; break;          // minimizza l'area del pezzo residuo più piccolo
+      case 3: horiz=!(r.w*lh>lw*r.h); break;       // massimizza
+      case 4: horiz=f.w<=f.h; break;
+      default:horiz=f.w>f.h;
+    }
+    const nf=this.free.filter(x=>x!==f);
+    let a,b; // a: striscia sotto, b: striscia a destra
+    if(horiz){ a={x:f.x,y:f.y+r.h,w:f.w,h:lh}; b={x:f.x+r.w,y:f.y,w:lw,h:r.h}; }
+    else     { a={x:f.x,y:f.y+r.h,w:r.w,h:lh}; b={x:f.x+r.w,y:f.y,w:lw,h:f.h}; }
+    if(a.w>EPS&&a.h>EPS) nf.push(a);
+    if(b.w>EPS&&b.h>EPS) nf.push(b);
+    this.free=nf;
+  }
+}
+
+/* impacchetta una sequenza ordinata di pezzi */
+function pack(items, cfg, heur, split, order){
+  const used=cfg.stock.map(()=>0);
+  const mk=t=>{
+    const s=cfg.stock[t], BW=s.W-2*cfg.m+cfg.k, BH=s.H-2*cfg.m+cfg.k;
+    const b=cfg.guillotine?new GBin(BW,BH,split):new Bin(BW,BH);
+    b.t=t; b.sw=s.W; b.sh=s.H; return b;
+  };
+  const bins=[], unplaced=[];
+  for(const it of items){
+    const w=it.w+cfg.k, h=it.h+cfg.k;
+    let done=false;
+    for(const b of bins){
+      const r=b.find(w,h,it.rot,heur);
+      if(r){ b.place(r); b.items.push({it,r}); done=true; break; }
+    }
+    if(done) continue;
+    for(const t of order){
+      if(used[t]>=cfg.stock[t].q) continue;
+      const b=mk(t), r=b.find(w,h,it.rot,heur);
+      if(r){ b.place(r); b.items.push({it,r}); bins.push(b); used[t]++; done=true; break; }
+    }
+    if(done) continue;
+    unplaced.push(it);
+  }
+  // ogni lamiera poco piena viene rifatta su un formato più piccolo, se i pezzi ci stanno
+  for(let bi=0;bi<bins.length;bi++){
+    const b=bins[bi], area=b.sw*b.sh; let pa=0; for(const {it} of b.items) pa+=it.w*it.h;
+    if(pa/area>0.92||cfg.stock.length<2) continue;
+    const its=b.items.map(x=>x.it), sa=t=>cfg.stock[t].W*cfg.stock[t].H;
+    const cand=cfg.stock.map((_,t)=>t).filter(t=>sa(t)<area&&sa(t)>=pa&&used[t]<cfg.stock[t].q).sort((x,y)=>sa(x)-sa(y));
+    let swapped=false;
+    for(const t of cand){
+      for(const seq of [its,its.slice().sort((a,c)=>c.w*c.h-a.w*a.h)]){
+        const nb=mk(t); let ok=true;
+        for(const it of seq){ const r=nb.find(it.w+cfg.k,it.h+cfg.k,it.rot,heur); if(!r){ ok=false; break; } nb.place(r); nb.items.push({it,r}); }
+        if(ok){ used[b.t]--; used[t]++; bins[bi]=nb; swapped=true; break; }
+      }
+      if(swapped) break;
+    }
+  }
+  // punteggio: meno non piazzati, meno lamiere, ultima lamiera il più possibile vuota
+  let lastBox=0;
+  if(bins.length){
+    const L=bins[bins.length-1]; let mx=0,my=0;
+    for(const {r} of L.items){ mx=Math.max(mx,r.x+r.w); my=Math.max(my,r.y+r.h); }
+    lastBox=mx*my;
+  }
+  // meno pezzi non sistemati, poi meno materiale (area lamiere), poi ultima lamiera il più vuota possibile
+  const total=bins.reduce((s,b)=>s+b.sw*b.sh,0);
+  return {bins,unplaced,score:{u:unplaced.length,a:total,l:lastBox}};
+}
+
+function solveAsync(cfg, items, budgetMs, onProgress, shouldStop){
+  return new Promise(resolve=>{
+  const sorts=[
+    (a,b)=>b.w*b.h-a.w*a.h,
+    (a,b)=>Math.max(b.w,b.h)-Math.max(a.w,a.h),
+    (a,b)=>b.w-a.w,
+    (a,b)=>b.h-a.h,
+    (a,b)=>(b.w+b.h)-(a.w+a.h),
+    (a,b)=>Math.min(b.w,b.h)-Math.min(a.w,a.h),
+  ];
+  const better=(a,b)=>a.u!==b.u?a.u<b.u:a.a!==b.a?a.a<b.a:a.l<b.l;
+  let best=null; const consider=r=>{ if(!best||better(r.score,best.score)) best=r; };
+  const NS=cfg.guillotine?6:1;
+  const asc=cfg.stock.map((_,i)=>i).sort((a,b)=>cfg.stock[a].W*cfg.stock[a].H-cfg.stock[b].W*cfg.stock[b].H);
+  const desc=asc.slice().reverse();
+  const anyOrder=()=>{
+    const r=Math.random(); if(r<0.3) return asc; if(r<0.5) return desc;
+    const o=asc.slice(); for(let i=o.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [o[i],o[j]]=[o[j],o[i]]; } return o;
+  };
+  const evalG=g=>{ const r=pack(g.order,cfg,g.heur,g.split,g.so); r.g=g; return r; };
+  const rnd=n=>Math.floor(Math.random()*n), N=items.length;
+  for(const s of sorts) for(const ord of [asc,desc]) for(let h=0;h<4;h++) for(let sp=0;sp<NS;sp++) consider(evalG({order:items.slice().sort(s),heur:h,split:sp,so:ord}));
+
+  // ricerca locale: si modifica l'ordine dei pezzi, la rotazione, la regola di posizionamento e il formato
+  // di lamiera; si tiene ogni variazione che non peggiora (materiale usato, poi ultima lamiera più vuota)
+  const mutate=g=>{
+    const o=g.order.slice(); let heur=g.heur, split=g.split, so=g.so;
+    const nm=1+(Math.random()<0.3?rnd(3):0);
+    for(let q=0;q<nm;q++){
+      const r=Math.random();
+      if(r<0.40&&N>1){ const i=rnd(N), j=rnd(N); const t=o[i]; o[i]=o[j]; o[j]=t; }
+      else if(r<0.70&&N>1){ const x=o.splice(rnd(N),1)[0]; o.splice(rnd(N),0,x); }
+      else if(r<0.88){ const i=rnd(N), it=o[i]; if(it.rot&&Math.abs(it.w-it.h)>EPS) o[i]={...it,w:it.h,h:it.w,sw:!it.sw}; }
+      else if(r<0.93) heur=rnd(4);
+      else if(r<0.97&&NS>1) split=rnd(NS);
+      else if(cfg.stock.length>1) so=anyOrder();
+    }
+    return {order:o,heur,split,so};
+  };
+  let cur=best, stagn=0, iters=0;
+  const t0=performance.now();
+  const step=()=>{
+    const tEnd=performance.now()+40;
+    while(performance.now()<tEnd){
+      const r=evalG(mutate(cur.g)); iters++;
+      if(!better(cur.score,r.score)) cur=r;
+      if(better(r.score,best.score)){ best=r; stagn=0; } else stagn++;
+      if(stagn>400+N*8){ // bloccati: si riparte dal migliore con una forte perturbazione
+        let g=best.g; for(let q=0;q<4+rnd(6);q++) g=mutate(g);
+        cur=evalG(g); stagn=0;
+      }
+    }
+    const el=performance.now()-t0;
+    if(onProgress) onProgress(Math.min(1,el/budgetMs),best);
+    if(el>=budgetMs||(shouldStop&&shouldStop())){ best.iters=iters; resolve(best); }
+    else setTimeout(step,0);
+  };
+  step();
+  });
+}
+
+/* ---------------- calcolo + UI ---------------- */
+function run(){
+  const cfg={
+    k:Math.max(0,parseFloat($("#kerf").value)||0), m:Math.max(0,parseFloat($("#margin").value)||0),
+    stock:stock.filter(s=>s.w>0&&s.h>0).map(s=>({W:s.w,H:s.h,q:s.q>0?Math.floor(s.q):Infinity})),
+    guillotine:$("#cutmode").value==="g"
+  };
+  const out=$("#out");
+  if(!cfg.stock.length){ out.innerHTML='<div class="warn">Inserisci almeno un formato di lamiera valido.</div>'; return; }
+  const items=[]; let total=0;
+  parts.forEach((p,i)=>{
+    if(!(p.w>0&&p.h>0&&p.q>0)) return;
+    total+=p.q; if(total>3000) return;
+    for(let n=0;n<p.q;n++) items.push({pid:i,name:p.name||("Pezzo "+(i+1)),w:p.w,h:p.h,rot:!!p.rot});
+  });
+  if(!items.length){ out.innerHTML='<div class="warn">Nessun pezzo valido nell\'elenco.</div>'; return; }
+  const token=++runToken; stopReq=false;
+  const partArea=items.reduce((s,i)=>s+i.w*i.h,0);
+  out.innerHTML='<div class="hint" id="prog">Ottimizzazione in corso…</div><div class="row"><button onclick="stopReq=true">Ferma e usa il migliore trovato</button></div>';
+  save();
+  setTimeout(()=>{
+    solveAsync(cfg,items,parseInt($("#effort").value),(f,b)=>{
+      const p=$("#prog"); if(!p||token!==runToken) return;
+      const tot=b.bins.reduce((s,x)=>s+x.sw*x.sh,0);
+      p.textContent=`Ottimizzazione ${Math.round(f*100)}% — resa attuale ${tot?(100*partArea/tot).toFixed(1):0}% su ${b.bins.length} lamiere`+(b.unplaced.length?` (${b.unplaced.length} pezzi ancora fuori)`:"");
+    },()=>stopReq||token!==runToken).then(res=>{
+      if(token!==runToken) return;
+      last={cfg,res}; render(cfg,res,items.length);
+    });
+  },30);
+}
+let runToken=0, stopReq=false;
+
+function render(cfg,res,nItems){
+  const out=$("#out");
+  res.bins.forEach(b=>{ b.cuts=cfg.guillotine?computeCuts(b,cfg):null; });
+  const totalArea=res.bins.reduce((s,b)=>s+b.sw*b.sh,0);
+  let partArea=0; res.bins.forEach(b=>b.items.forEach(({it})=>partArea+=it.w*it.h));
+  const nSheets=res.bins.length;
+  let html="";
+  if(res.unplaced.length){
+    const names={}; res.unplaced.forEach(u=>names[u.name]=(names[u.name]||0)+1);
+    html+=`<div class="warn"><b>${res.unplaced.length} pezzi non sistemati</b> (${Object.entries(names).map(([n,c])=>c+"× "+n).join(", ")}). Controlla che entrino nella lamiera (al netto del margine) o aumenta il n° massimo di lamiere.</div>`;
+  }
+  html+=`<div class="stats">
+    <div class="stat"><b>${nSheets}</b><small>lamiere usate</small></div>
+    <div class="stat"><b>${nItems-res.unplaced.length}/${nItems}</b><small>pezzi sistemati</small></div>
+    <div class="stat"><b>${nSheets?(100*partArea/totalArea).toFixed(1):0}%</b><small>resa sul totale lamiere</small></div>
+    <div class="stat"><b>${nSheets>1?(100*partArea/(totalArea-res.bins[nSheets-1].sw*res.bins[nSheets-1].sh+lastBoxArea(res,cfg))).toFixed(1)+"%":"—"}</b><small>resa escluso avanzo ultima</small></div>
+  </div>
+  <div class="row noprint" style="margin:0 0 14px">
+    <button class="primary" onclick="exportPDF()">Scarica PDF</button>
+    <button class="primary" onclick="exportDXF()">Scarica DXF</button>
+    <button onclick="exportCutList()">Scarica elenco CSV</button>
+    <button onclick="window.print()">Stampa</button>
+  </div>
+  <div id="dl" class="hint noprint" style="margin:-8px 0 12px"></div>`;
+  res.bins.forEach((b,bi)=>{
+    let pa=0; b.items.forEach(({it})=>pa+=it.w*it.h);
+    const sheetArea=b.sw*b.sh;
+    html+=`<div class="sheet"><div class="hd">Lamiera ${bi+1} — ${fmt(b.sw)}×${fmt(b.sh)} mm <span>${b.items.length} pezzi${b.cuts?" · "+b.cuts.length+" tagli":""} · resa ${(100*pa/sheetArea).toFixed(1)}% · scarto ${((sheetArea-pa)/1e6).toFixed(3)} m²</span></div>${sheetSVG(b,cfg,bi)}</div>`;
+  });
+  out.innerHTML=html;
+}
+function lastBoxArea(res,cfg){
+  const L=res.bins[res.bins.length-1]; let mx=0,my=0;
+  for(const {r} of L.items){ mx=Math.max(mx,r.x+r.w); my=Math.max(my,r.y+r.h); }
+  return Math.min(L.sw,mx-cfg.k+2*cfg.m)*Math.min(L.sh,my-cfg.k+2*cfg.m);
+}
+
+function pieceRects(b,cfg){
+  return b.items.map(({it,r})=>({
+    x:r.x+cfg.m, y:r.y+cfg.m,
+    w:(r.rot?it.h:it.w), h:(r.rot?it.w:it.h),
+    it, rot:r.rot!==!!it.sw   // ruotato rispetto all'orientamento inserito
+  }));
+}
+
+/* Sequenza dei tagli a cesoia: ricostruisce l'albero dei tagli passanti.
+   Ogni taglio è {axis:'v'|'h', pos (coordinata sulla lamiera), rel (misura dal lato sinistro/alto della
+   porzione), x0,y0,x1,y1 (porzione di lamiera su cui si taglia), trim (rifilo di scarto)}.
+   Ordine: si completa una porzione alla volta. Ritorna null se la disposizione non è a ghigliottina. */
+function computeCuts(b,cfg){
+  const rs=pieceRects(b,cfg), k=cfg.k, E=1e-6, cuts=[];
+  function rec(rects,X0,Y0,X1,Y1){
+    if(!rects.length) return true;
+    let mnx=Infinity,mny=Infinity,mxx=-Infinity,mxy=-Infinity;
+    for(const r of rects){ mnx=Math.min(mnx,r.x); mny=Math.min(mny,r.y); mxx=Math.max(mxx,r.x+r.w); mxy=Math.max(mxy,r.y+r.h); }
+    const add=(axis,pos,trim)=>cuts.push({axis,pos,rel:pos-(axis==="v"?X0:Y0),x0:X0,y0:Y0,x1:X1,y1:Y1,trim});
+    if(mnx>X0+E){ add("v",mnx,true); X0=mnx; }
+    if(mxx<X1-E){ add("v",mxx,true); X1=mxx; }
+    if(mny>Y0+E){ add("h",mny,true); Y0=mny; }
+    if(mxy<Y1-E){ add("h",mxy,true); Y1=mxy; }
+    if(rects.length===1) return true;
+    for(const axis of ["v","h"]){
+      const v=axis==="v", lo=r=>v?r.x:r.y, hi=r=>v?r.x+r.w:r.y+r.h;
+      const cs=[...new Set(rects.map(hi))].sort((a,b)=>a-b);
+      for(const c of cs){
+        const L=[],R=[]; let ok=true;
+        for(const r of rects){
+          if(hi(r)<=c+E) L.push(r); else if(lo(r)>=c+k-E) R.push(r); else { ok=false; break; }
+        }
+        if(ok&&L.length&&R.length){
+          add(axis,c,false);
+          return v ? rec(L,X0,Y0,c,Y1)&&rec(R,c+k,Y0,X1,Y1)
+                   : rec(L,X0,Y0,X1,c)&&rec(R,X0,c+k,X1,Y1);
+        }
+      }
+    }
+    return false;
+  }
+  if(!rec(rs,0,0,b.sw,b.sh)) return null;
+  cuts.forEach((c,i)=>c.n=i+1);
+  return cuts;
+}
+function cutText(ct){
+  const v=ct.axis==="v";
+  return `${ct.n}. ${v?"Verticale":"Orizzontale"}${ct.trim?" (rifilo scarto)":""}: a ${fmt(ct.rel)} mm dal lato ${v?"sinistro":"alto"} della porzione ${fmt(ct.x1-ct.x0)} x ${fmt(ct.y1-ct.y0)} mm`;
+}
+function cutsSVG(b){
+  if(!b.cuts) return "";
+  const W=b.sw,H=b.sh, lab=Math.max(W,H)/58, sw=Math.max(W,H)/900; let s="";
+  for(const ct of b.cuts){
+    const v=ct.axis==="v";
+    const [x1,y1,x2,y2]=v?[ct.pos,ct.y0,ct.pos,ct.y1]:[ct.x0,ct.pos,ct.x1,ct.pos];
+    s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#d00" stroke-width="${sw*1.6}" stroke-dasharray="${sw*8} ${sw*5}"/>`;
+    const cx=v?x1:x1+lab*0.8, cy=v?y1+lab*0.8:y1, t=String(ct.n);
+    const bw=lab*(0.3+0.6*t.length);
+    s+=`<rect x="${cx-bw/2}" y="${cy-lab*0.6}" width="${bw}" height="${lab*1.2}" rx="${lab*0.3}" fill="#fff" stroke="#d00" stroke-width="${sw}"/><text x="${cx}" y="${cy+lab*0.35}" font-size="${lab*0.95}" font-weight="700" text-anchor="middle" fill="#d00">${t}</text>`;
+  }
+  return s;
+}
+
+function sheetSVG(b,cfg,bi){
+  const W=b.sw,H=b.sh, sw=Math.max(W,H)/900;
+  let s=`<svg viewBox="${-sw*2} ${-sw*2} ${W+sw*4} ${H+sw*4}" xmlns="http://www.w3.org/2000/svg" font-family="Arial,sans-serif">`;
+  s+=`<rect x="0" y="0" width="${W}" height="${H}" fill="#fafbfc" stroke="#333" stroke-width="${sw*1.5}"/>`;
+  if(cfg.m>0) s+=`<rect x="${cfg.m}" y="${cfg.m}" width="${W-2*cfg.m}" height="${H-2*cfg.m}" fill="none" stroke="#bbb" stroke-width="${sw}" stroke-dasharray="${sw*6} ${sw*4}"/>`;
+  for(const p of pieceRects(b,cfg)){
+    s+=`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="${color(p.it.pid)}" stroke="#222" stroke-width="${sw}"/>`;
+    const short=Math.min(p.w,p.h), long=Math.max(p.w,p.h);
+    const label=p.it.name, dim=`${fmt(p.w)}×${fmt(p.h)}`+(p.rot?" ↻":"");
+    let fs=Math.min(short*0.2, long/Math.max(label.length,dim.length)*1.5);
+    if(fs>=W/130){
+      const vertical = p.h>p.w*1.6;
+      const cx=p.x+p.w/2, cy=p.y+p.h/2;
+      const tr=vertical?` transform="rotate(-90 ${cx} ${cy})"`:"";
+      s+=`<g${tr} text-anchor="middle" fill="#111"><text x="${cx}" y="${cy-fs*0.1}" font-size="${fs}" font-weight="600">${esc(label)}</text><text x="${cx}" y="${cy+fs*1.15}" font-size="${fs*0.85}">${dim}</text></g>`;
+    }
+  }
+  return s+cutsSVG(b)+"</svg>";
+}
+function fmt(n){ return Math.round(n*100)/100; }
+function esc(t){ return String(t).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+
+/* ---------------- export ---------------- */
+function download(name,text,type){
+  const url=URL.createObjectURL(new Blob([text],{type:type||"text/plain"}));
+  const a=document.createElement("a");
+  a.href=url; a.download=name; a.style.display="none";
+  document.body.appendChild(a); a.click(); a.remove();
+  // se il browser blocca il download automatico, resta un link cliccabile (e uno per aprirlo in una nuova scheda)
+  let box=document.getElementById("dl");
+  if(box){
+    box.innerHTML=`File pronto: <a href="${url}" download="${name}"><b>${name}</b></a> · <a href="${url}" target="_blank" rel="noopener">apri in nuova scheda</a> <span style="color:#6b7385">(se il download non parte da solo, usa questo link)</span>`;
+  }
+}
+function exportDXF(){
+  if(!last) return; const {cfg:cfg0,res}=last; const gap=200; let X=0;
+  let d="0\nSECTION\n2\nENTITIES\n";
+  const line=(x1,y1,x2,y2,layer)=>{ d+=`0\nLINE\n8\n${layer}\n10\n${x1}\n20\n${y1}\n30\n0\n11\n${x2}\n21\n${y2}\n31\n0\n`; };
+  const rect=(x,y,w,h,layer)=>{ line(x,y,x+w,y,layer); line(x+w,y,x+w,y+h,layer); line(x+w,y+h,x,y+h,layer); line(x,y+h,x,y,layer); };
+  res.bins.forEach((b,bi)=>{
+    const cfg={...cfg0,W:b.sw,H:b.sh}, ox=X; X+=b.sw+gap;
+    rect(ox,0,cfg.W,cfg.H,"LAMIERA");
+    for(const p of pieceRects(b,cfg)) rect(ox+p.x, cfg.H-p.y-p.h, p.w, p.h, "PEZZI"); // asse Y verso l'alto
+  });
+  d+="0\nENDSEC\n0\nEOF\n";
+  download("nesting.dxf",d,"application/dxf");
+}
+/* PDF vettoriale: una pagina per lamiera, in scala 1:1 (1 pt = 1/72", pagina = dimensioni lamiera) */
+function exportPDF(){
+  if(!last) return; const {cfg:cfg0,res}=last; const K=72/25.4;
+  const objs=[]; const add=s=>{objs.push(s);return objs.length;};
+  const pdfStr=t=>String(t).replace(/[^\x20-\x7e\xa0-\xff]/g,"?").replace(/([\\()])/g,"\\$1");
+  const n=res.bins.length, pageIds=[];
+  const addPage=(c,w,h)=>{
+    const cid=add(`<< /Length ${c.length} >>\nstream\n${c}endstream`);
+    pageIds.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w.toFixed(2)} ${h.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cid} 0 R >>`));
+  };
+  // oggetti: 1 catalogo, 2 pages, 3 font, 4 bold, poi (page, content) per ogni lamiera
+  add("<< /Type /Catalog /Pages 2 0 R >>"); add("");
+  add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+  add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+  res.bins.forEach((b,bi)=>{
+    const cfg={...cfg0,W:b.sw,H:b.sh};
+    const Wp=cfg.W*K, Hp=cfg.H*K; let c="";
+    const f=v=>(+v).toFixed(2);
+    c+=`0.2 w 0 0 0 RG ${f(0)} ${f(0)} ${f(Wp)} ${f(Hp)} re S\n`;
+    if(cfg.m>0) c+=`[6 4] 0 d 0.6 G ${f(cfg.m*K)} ${f(cfg.m*K)} ${f((cfg.W-2*cfg.m)*K)} ${f((cfg.H-2*cfg.m)*K)} re S [] 0 d\n`;
+    for(const p of pieceRects(b,cfg)){
+      const x=p.x*K, y=(cfg.H-p.y-p.h)*K, w=p.w*K, h=p.h*K;
+      const hue=(p.it.pid*57+200)%360; // hsl(h,60%,78%) -> rgb
+      const [r,g,bl]=hsl2rgb(hue/360,0.6,0.78);
+      c+=`${f(r)} ${f(g)} ${f(bl)} rg 0 0 0 RG 0.6 w ${f(x)} ${f(y)} ${f(w)} ${f(h)} re B\n`;
+      const label=pdfStr(p.it.name), dim=`${fmt(p.w)} x ${fmt(p.h)}`+(p.rot?" (R)":"");
+      const short=Math.min(w,h), long=Math.max(w,h);
+      const fs=Math.min(short*0.22, long/Math.max(label.length,dim.length)*1.7, 40);
+      if(fs>=5){
+        const vertical=h>w*1.6, cx=x+w/2, cy=y+h/2;
+        const tw1=label.length*fs*0.55, tw2=dim.length*fs*0.45;
+        // matrice di testo: ruotata di 90 gradi se il pezzo e' alto
+        const m1=vertical?`0 1 -1 0 ${f(cx+fs*0.15)} ${f(cy-tw1/2)}`:`1 0 0 1 ${f(cx-tw1/2)} ${f(cy+fs*0.15)}`;
+        const m2=vertical?`0 1 -1 0 ${f(cx-fs*1.0)} ${f(cy-tw2/2)}`:`1 0 0 1 ${f(cx-tw2/2)} ${f(cy-fs*1.0)}`;
+        c+=`0 g BT /F2 ${f(fs)} Tf ${m1} Tm (${label}) Tj ET\nBT /F1 ${f(fs*0.8)} Tf ${m2} Tm (${pdfStr(dim)}) Tj ET\n`;
+      }
+    }
+    c+=`0 g BT /F1 9 Tf 1 0 0 1 ${f(cfg.m*K+4)} ${f(Hp-cfg.m*K-12)} Tm (Lamiera ${bi+1}/${n} - ${fmt(cfg.W)} x ${fmt(cfg.H)} mm) Tj ET\n`;
+    if(b.cuts){ // sequenza numerata dei tagli (rosso tratteggiato)
+      const lab=Math.max(10,Math.max(Wp,Hp)/110);
+      for(const ct of b.cuts){
+        const v=ct.axis==="v";
+        const x1=(v?ct.pos:ct.x0)*K, x2=(v?ct.pos:ct.x1)*K;
+        const y1=(cfg.H-(v?ct.y0:ct.pos))*K, y2=(cfg.H-(v?ct.y1:ct.pos))*K;
+        c+=`q 1 0 0 RG ${f(Math.max(1,lab/12))} w [${f(lab/2)} ${f(lab/3)}] 0 d ${f(x1)} ${f(y1)} m ${f(x2)} ${f(y2)} l S Q\n`;
+        const t=String(ct.n), bw=lab*(0.3+0.6*t.length), bh=lab*1.2;
+        const cx=v?x1:x1+lab*0.8, cy=v?y1-lab*0.8:y1;
+        c+=`q 1 1 1 rg 1 0 0 RG 0.8 w ${f(cx-bw/2)} ${f(cy-bh/2)} ${f(bw)} ${f(bh)} re B 1 0 0 rg BT /F2 ${f(lab*0.95)} Tf 1 0 0 1 ${f(cx-t.length*lab*0.556*0.95/2)} ${f(cy-lab*0.33)} Tm (${t}) Tj ET Q\n`;
+      }
+    }
+    addPage(c,Wp,Hp);
+    if(b.cuts){ // elenco testuale della sequenza, su pagine A4
+      const lines=b.cuts.map(cutText), per=50;
+      for(let s=0;s<lines.length;s+=per){
+        let t=`0 g BT /F2 13 Tf 1 0 0 1 40 800 Tm (${pdfStr(`Lamiera ${bi+1}/${n} - ${fmt(cfg.W)} x ${fmt(cfg.H)} mm - sequenza dei tagli (cesoia)`)}) Tj ET\n`;
+        t+=`BT /F1 9 Tf 1 0 0 1 40 784 Tm (${pdfStr("Misure dal lato sinistro/alto della porzione indicata. Lo spazio lama e' gia' incluso tra i pezzi. Numeri rossi nella pagina precedente.")}) Tj ET\n`;
+        lines.slice(s,s+per).forEach((ln,i)=>{ t+=`BT /F1 10 Tf 1 0 0 1 40 ${760-i*14.5} Tm (${pdfStr(ln)}) Tj ET\n`; });
+        addPage(t,595,842);
+      }
+    }
+  });
+  objs[1]=`<< /Type /Pages /Kids [${pageIds.map(i=>i+" 0 R").join(" ")}] /Count ${n} >>`;
+  let pdf="%PDF-1.4\n"; const off=[];
+  objs.forEach((o,i)=>{ off.push(pdf.length); pdf+=`${i+1} 0 obj\n${o}\nendobj\n`; });
+  const xr=pdf.length;
+  pdf+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+off.map(o=>String(o).padStart(10,"0")+" 00000 n \n").join("")+`trailer\n<< /Size ${objs.length+1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+  const bytes=new Uint8Array(pdf.length); for(let i=0;i<pdf.length;i++) bytes[i]=pdf.charCodeAt(i)&255;
+  download("nesting.pdf",bytes,"application/pdf");
+}
+function hsl2rgb(h,s,l){
+  const a=s*Math.min(l,1-l), k=n=>(n+h*12)%12, f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1));
+  return [f(0),f(8),f(4)];
+}
+function exportCutList(){
+  if(!last) return; const {cfg,res}=last;
+  let c="lamiera;formato;pezzo;x;y;larghezza;altezza;ruotato\n";
+  res.bins.forEach((b,bi)=>pieceRects(b,cfg).forEach(p=>{
+    c+=`${bi+1};${fmt(b.sw)}x${fmt(b.sh)};${p.it.name};${fmt(p.x)};${fmt(p.y)};${fmt(p.w)};${fmt(p.h)};${p.rot?"si":"no"}\n`;
+  }));
+  download("elenco-taglio.csv",c,"text/csv");
+}
+
+/* ---------------- import / export elenco ---------------- */
+$("#importCsv").onclick=()=>{
+  const rows=$("#csv").value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  const np=[];
+  for(const l of rows){
+    const c=l.split(/[;\t,]/).map(x=>x.trim());
+    const w=parseFloat(c[1]), h=parseFloat(c[2]);
+    if(!(w>0&&h>0)) continue; // salta intestazione / righe non valide
+    np.push({name:c[0]||"Pezzo",w,h,q:parseInt(c[3])||1,rot:c[4]===undefined?true:!/^(0|no|n|false)$/i.test(c[4])});
+  }
+  if(np.length){ parts=np; renderParts(); save(); }
+};
+$("#exportCsv").onclick=()=>{
+  $("#csv").value=parts.map(p=>[p.name,p.w,p.h,p.q,p.rot?1:0].join(";")).join("\n");
+};
+$("#addPart").onclick=()=>{ parts.push({name:"Pezzo "+(parts.length+1),w:500,h:300,q:1,rot:true}); renderParts(); save(); };
+$("#run").onclick=run;
+["kerf","margin","cutmode"].forEach(id=>$("#"+id).addEventListener("input",save));
+
+load(); renderParts(); renderStock();
+
+// app installabile + uso offline (solo quando la pagina è servita da https o localhost)
+if("serviceWorker" in navigator && /^(https:|http:\/\/localhost|http:\/\/127\.0\.0\.1)/.test(location.href)){
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>

@@ -118,7 +118,7 @@
       <button id="addPart">+ Aggiungi pezzo</button>
       <button class="primary" id="run">Calcola disposizione</button>
     </div>
-    <div class="hint">La foto è facoltativa (📷 scatta con la fotocamera del telefono, 📁 sceglie dalla galleria): compare accanto alla lamiera e nel PDF, insieme al nome/codice del pezzo. Togli la spunta “Ruota” per i pezzi con venatura / finitura direzionale: restano nell'orientamento inserito (larghezza lungo X della lamiera).</div>
+    <div class="hint">La foto è facoltativa (📷 scatta con la fotocamera del telefono, 📁 sceglie dalla galleria): compare accanto alla lamiera e nel PDF, insieme al nome/codice del pezzo. I pezzi vengono ruotati di 90° in automatico quando serve per risparmiare materiale.</div>
     <details>
       <summary>Incolla / importa elenco (CSV)</summary>
       <textarea id="csv" placeholder="nome;larghezza;lunghezza;quantità;ruota(1/0);materiale;spessore;finitura&#10;Pannello A;800;400;4;1;Acciaio inox;2;Satinata"></textarea>
@@ -234,7 +234,6 @@ function renderParts(){
         <label class="f"><span>Largh. mm</span><input type="number" min="0" data-k="w"></label>
         <label class="f"><span>Lungh. mm</span><input type="number" min="0" data-k="h"></label>
         <label class="f"><span>Q.tà</span><input type="number" min="1" data-k="q"></label>
-        <label class="chk" title="Può essere ruotato di 90°"><input type="checkbox" data-k="rot"> Ruota</label>
         <button class="ph" title="${ph?"Scatta una nuova foto":"Scatta una foto"}">${ph?`<img src="${ph.d}" alt="">`:"📷"}</button>
         <button class="gal rmph" style="color:inherit" title="Scegli dalla galleria / dai file">📁</button>
         ${ph?'<button class="rmph" title="Togli la foto">✕ foto</button>':""}
@@ -467,7 +466,7 @@ function run(){
   parts.forEach((p,i)=>{
     if(!(p.w>0&&p.h>0&&p.q>0)) return;
     total+=p.q; if(total>3000) return;
-    for(let n=0;n<p.q;n++) items.push({pid:i,name:p.name||("Pezzo "+(i+1)),w:p.w,h:p.h,rot:!!p.rot,gk:norm(p.mat)+"|"+(+p.th||0)+"|"+norm(p.fin)});
+    for(let n=0;n<p.q;n++) items.push({pid:i,name:p.name||("Pezzo "+(i+1)),w:p.w,h:p.h,rot:true,gk:norm(p.mat)+"|"+(+p.th||0)+"|"+norm(p.fin)});
   });
   if(!items.length){ out.innerHTML='<div class="warn">Nessun pezzo valido nell\'elenco.</div>'; return; }
   const token=++runToken; stopReq=false;
